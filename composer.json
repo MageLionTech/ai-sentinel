@@ -1,0 +1,39 @@
+{
+    "name": "magelion/ai-sentinel",
+    "description": "Security module for Magento/Adobe Commerce: receives anomalous-traffic alerts from pluggable monitoring sources (New Relic, Elastic...), stores them, analyses them with AI and responds with configurable actions (email, edge blocking). Project-specific behaviour belongs in an extension module, not here.",
+    "type": "magento2-module",
+    "version": "1.0.0",
+    "license": [
+        "OSL-3.0"
+    ],
+    "keywords": [
+        "ai-sentinel",
+        "magelion",
+        "magento2-module",
+        "security"
+    ],
+    "support": {
+        "source": "https://github.com/MageLionTech/ai-sentinel"
+    },
+    "require": {
+        "php": "^8.1",
+        "guzzlehttp/guzzle": "^7.0",
+        "magelion/admin": "^1.0",
+        "magento/framework": "*",
+        "magento/framework-message-queue": "*",
+        "magento/module-backend": "*",
+        "magento/module-config": "*",
+        "magento/module-cron": "*",
+        "magento/module-email": "*",
+        "magento/module-store": "*",
+        "magento/module-ui": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "MageLion\\AiSentinel\\": ""
+        }
+    }
+}

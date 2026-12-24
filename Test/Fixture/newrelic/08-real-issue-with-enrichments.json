@@ -1,0 +1,285 @@
+{
+ "schema_version": "1",
+ "issue_id": "0a1b2c3d-0000-4000-8000-000000000008",
+ "trigger": "INCIDENT_ADDED",
+ "state": "ACTIVATED",
+ "priority": "HIGH",
+ "title": "192.0.2.81_ query result is > 20.0 on 'Anomalous user agents by volume'",
+ "condition": [
+  "Anomalous user agents by volume"
+ ],
+ "condition_id": [
+  "67950492"
+ ],
+ "policy": [
+  "Traffic"
+ ],
+ "client_ip": [
+  "192.0.2.81",
+  "198.51.100.157",
+  "192.0.2.83",
+  "192.0.2.84",
+  "203.0.113.229"
+ ],
+ "ja3_fingerprint": "N/A",
+ "user_agent": [
+  "Go-http-client/1.1"
+ ],
+ "opened_at": 1790648635999,
+ "updated_at": 1790751602781,
+ "issue_url": "https://radar-api.service.newrelic.com/accounts/0000000/issues/0a1b2c3d-0000-4000-8000-000000000008?notifier=WEBHOOK",
+ "ip_profile": {
+  "accumulations": {
+   "tag": {
+    "client_ip": "('192.0.2.81','198.51.100.157','192.0.2.83','192.0.2.84','203.0.113.229')"
+   }
+  },
+  "result": [
+   {
+    "client_ip": "203.0.113.229",
+    "reqs": 266,
+    "urls": 41,
+    "pct404": 6.015037593984962,
+    "pct403": 0,
+    "pctOrigin": 54.88721804511278,
+    "ua": "Go-http-client/1.1",
+    "uas": 1,
+    "ja4": "",
+    "country": "ID",
+    "host": ""
+   },
+   {
+    "client_ip": "198.51.100.157",
+    "reqs": 80,
+    "urls": 1,
+    "pct404": 0,
+    "pct403": 0,
+    "pctOrigin": 100,
+    "ua": "",
+    "uas": 1,
+    "ja4": "t13d3113h2_e8f1e7e78f70_1b3407e2c936",
+    "country": "ES",
+    "host": "store.example.com"
+   }
+  ]
+ },
+ "ip_top_urls": {
+  "accumulations": {
+   "tag": {
+    "client_ip": "('192.0.2.81','198.51.100.157','192.0.2.83','192.0.2.84','203.0.113.229')"
+   }
+  },
+  "result": [
+   {
+    "client_ip": "198.51.100.157",
+    "status": "200",
+    "request": "POST",
+    "url": "/rest/V1/erp/import",
+    "count": 80
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "200",
+    "request": "GET",
+    "url": "/",
+    "count": 47
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "200",
+    "request": "GET",
+    "url": "/sitemap.xml",
+    "count": 6
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/",
+    "count": 6
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=11",
+    "count": 6
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=13",
+    "count": 6
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=23",
+    "count": 6
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=7",
+    "count": 6
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/feed/",
+    "count": 6
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/wp-sitemap.xml",
+    "count": 6
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "404",
+    "request": "GET",
+    "url": "/feed/",
+    "count": 6
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?feed=rss2",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=10",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=16",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=18",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=19",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=27",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=3",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=5",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/?page_id=9",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/wp-json/wp/v2/pages?_fields=id,slug,template&per_page=100",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "302",
+    "request": "GET",
+    "url": "/wp-sitemap-posts-page-1.xml",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "404",
+    "request": "GET",
+    "url": "/wp-sitemap-posts-page-1.xml",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "404",
+    "request": "GET",
+    "url": "/wp-sitemap.xml",
+    "count": 4
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "301",
+    "request": "GET",
+    "url": "/",
+    "count": 3
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "301",
+    "request": "GET",
+    "url": "/?_fields=id,slug,template&per_page=100&rest_route=/wp/v2/pages",
+    "count": 3
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "301",
+    "request": "GET",
+    "url": "/?page_id=10",
+    "count": 3
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "301",
+    "request": "GET",
+    "url": "/?page_id=11",
+    "count": 3
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "301",
+    "request": "GET",
+    "url": "/?page_id=13",
+    "count": 3
+   },
+   {
+    "client_ip": "203.0.113.229",
+    "status": "301",
+    "request": "GET",
+    "url": "/?page_id=23",
+    "count": 3
+   }
+  ]
+ }
+}

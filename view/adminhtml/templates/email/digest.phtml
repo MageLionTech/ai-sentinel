@@ -1,0 +1,49 @@
+<?php
+/**
+ * Copyright (c) 2026-present Rubén García Rodela
+ * Licensed under the Open Software License version 3.0
+ * SPDX-License-Identifier: OSL-3.0
+ */
+
+/**
+ * Digest email body. Titles and subjects come from the monitored traffic: escaped, never linked.
+ *
+ * @var \MageLion\AiSentinel\Block\Email\Notification $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$notification = $block->getNotification();
+$presenter = $block->getPresenter();
+$alerts = (array)$notification->getData('alerts');
+$cell = 'padding:4px 8px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top;';
+?>
+<h2 style="margin:0 0 8px;"><?= $escaper->escapeHtml(__('AI Sentinel digest')) ?></h2>
+<p style="margin:0 0 16px;">
+    <?= $escaper->escapeHtml(__('Alerts received since the last digest whose level is configured to be summarised instead of emailed one by one.')) ?>
+</p>
+<table style="border-collapse:collapse;margin-bottom:16px;">
+    <tr>
+        <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Level')) ?></th>
+        <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Alert')) ?></th>
+        <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('AI Verdict')) ?></th>
+        <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('State')) ?></th>
+        <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Subjects')) ?></th>
+        <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Opened At')) ?></th>
+    </tr>
+    <?php foreach ($alerts as $alert): ?>
+        <?php $severityCode = $presenter->getSeverityCode($alert['severity'] ?? null); ?>
+        <tr>
+            <td style="<?= /* @noEscape */ $cell ?>color:<?= $escaper->escapeHtmlAttr($block->getSeverityColor($severityCode)) ?>;"><?= $escaper->escapeHtml($presenter->getSeverityLabel($alert['severity'] ?? null)) ?></td>
+            <td style="<?= /* @noEscape */ $cell ?>">
+                <a href="<?= $escaper->escapeUrl((string)$alert['admin_url']) ?>">#<?= (int)$alert['alert_id'] ?></a>
+                <?= $escaper->escapeHtml($alert['title'] ?? $alert['external_id']) ?>
+            </td>
+            <td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($alert['ai_verdict'] === null ? '-' : \MageLion\AiSentinel\Model\Config\Source\AiVerdict::getLabel($alert['ai_verdict'])) ?></td>
+            <td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($alert['state'] === 'closed' ? __('Closed') : __('Ongoing')) ?></td>
+            <td style="<?= /* @noEscape */ $cell ?>font-family:monospace;"><?= $escaper->escapeHtml($alert['subjects_summary'] ?? '-') ?></td>
+            <td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($presenter->formatDate($alert['opened_at'])) ?></td>
+        </tr>
+    <?php endforeach; ?>
+</table>
+<p style="margin:16px 0;">
+    <a href="<?= $escaper->escapeUrl((string)$notification->getData('admin_url')) ?>"><?= $escaper->escapeHtml(__('Open the alerts in the admin')) ?></a>
+</p>

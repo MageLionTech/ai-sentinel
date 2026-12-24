@@ -1,0 +1,18 @@
+{
+  "schema_version": "1",
+  "issue_id": "0a1b2c3d-0000-4000-8000-000000000001",
+  "trigger": "STATE_CHANGE",
+  "state": "ACTIVATED",
+  "priority": "CRITICAL",
+  "title": "203.0.113.10 query result is > 40.0 for 3 minutes on '404 burst per IP'",
+  "condition": ["404 burst per IP"],
+  "condition_id": [10000001],
+  "policy": ["Traffic"],
+  "client_ip": ["203.0.113.10"],
+  "user_agent": "N/A",
+  "opened_at": "1790296157823",
+  "updated_at": "1790296157823",
+  "issue_url": "https://radar-api.service.newrelic.com/accounts/0000000/issues/0a1b2c3d-0000-4000-8000-000000000001?notifier=WEBHOOK",
+  "ip_profile": [{"client_ip": "203.0.113.10", "reqs": 2140, "urls": 1830, "pct404": 97.4, "pct403": 0, "pctOrigin": 99.1, "ua": "python-requests/2.31.0", "uas": 1, "ja4": "t13d1516h2_8daaf6152771_b186095e22b6", "country": "US", "host": "www.example.com"}],
+  "ip_top_urls": [{"client_ip": "203.0.113.10", "status": 404, "request": "GET", "url": "/.env", "count": 136}, {"client_ip": "203.0.113.10", "status": 404, "request": "GET", "url": "/service-account.json", "count": 40}]
+}

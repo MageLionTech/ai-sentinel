@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Email:etc/email_templates.xsd">
+    <template id="magelion_aisentinel_notification_alert_template"
+              label="AI Sentinel Alert"
+              file="alert.html"
+              type="html"
+              module="MageLion_AiSentinel"
+              area="adminhtml"/>
+    <template id="magelion_aisentinel_notification_digest_template"
+              label="AI Sentinel Digest"
+              file="digest.html"
+              type="html"
+              module="MageLion_AiSentinel"
+              area="adminhtml"/>
+</config>

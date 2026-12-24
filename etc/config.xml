@@ -1,0 +1,147 @@
+<?xml version="1.0"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <magelion_aisentinel>
+            <general>
+                <enabled>0</enabled>
+                <max_events_per_minute>60</max_events_per_minute>
+                <process_immediately>1</process_immediately>
+                <max_immediate_processing>4</max_immediate_processing>
+            </general>
+            <source_newrelic>
+                <enabled>0</enabled>
+                <auth_header>X-AiSentinel-Token</auth_header>
+                <max_payload_kb>256</max_payload_kb>
+            </source_newrelic>
+            <source_generic>
+                <enabled>0</enabled>
+                <auth_header>X-AiSentinel-Token</auth_header>
+                <max_payload_kb>256</max_payload_kb>
+            </source_generic>
+            <!-- Levels: 0 info, 1 low, 2 medium, 3 high, 4 critical; -1 disables a rule. -->
+            <analysis>
+                <level_priority_critical>3</level_priority_critical>
+                <level_priority_high>2</level_priority_high>
+                <level_priority_medium>1</level_priority_medium>
+                <level_priority_low>0</level_priority_low>
+                <level_priority_unknown>1</level_priority_unknown>
+                <condition_levels/>
+                <unattributed_max_level>2</unattributed_max_level>
+                <rule_secret_probe_level>4</rule_secret_probe_level>
+                <rule_secret_probe_patterns><![CDATA[# Environment and credential files: /.env, /blog/.env, /.env_copy, /.env.local...
+(^|/)\.env([._-][\w.-]*)?($|[?/])
+(^|/)\.(git|svn|hg|aws|ssh|docker)(/|$)
+(service[-_]?account|firebase[\w-]*|gcp[\w-]*|credentials?|secrets?|[\w-]+[-_]key)\.json($|\?)
+(^|/)(wp-config|configuration|database|credentials|secrets?|settings\.local)\.(php|ya?ml|json|ini|inc|txt|bak|old)
+(^|/)app/etc/(env|config)\.php
+(^|/)(phpinfo|info|php_info|test)\.php
+(^|/)id_(rsa|dsa|ecdsa|ed25519)
+(^|/)(backup|dump|db|database|site|www)\.(sql|zip|tar|tar\.gz|tgz|rar|7z)$]]></rule_secret_probe_patterns>
+                <rule_webshell_probe_level>4</rule_webshell_probe_level>
+                <rule_webshell_probe_patterns><![CDATA[# Random-looking PHP files: /pub/0a1b2c3d4e5f.php
+(^|/)[0-9a-f]{8,}\.php($|\?)
+(^|/)(radio|robot|sss|alfa|alfa-rex|wso|wso2|c99|r57|shell|cmd|up|upl|upload|uploader|mini|xleet|marijuana|bypass|gecko|lock360|symlink|priv8|indoxploit)\.php
+(^|/)vendor/phpunit/.*eval-stdin\.php
+(^|/)cgi-bin/.*\.(sh|pl|cgi)($|\?)
+\.\./\.\./]]></rule_webshell_probe_patterns>
+                <rule_foreign_cms_probe_level>3</rule_foreign_cms_probe_level>
+                <rule_foreign_cms_probe_patterns><![CDATA[# WordPress, PrestaShop, Joomla... paths that never exist on this platform
+(^|/)wp-(login|admin|content|includes|json|cron|sitemap)
+[?&](page_id|feed|rest_route)=
+(^|/)xmlrpc\.php
+(^|/)modules/[\w-]+/[\w-]+\.xml
+(^|/)ps_[\w-]+
+(^|/)administrator/(index\.php|manifests)
+(^|/)(phpmyadmin|pma|adminer)(/|\.php|$)]]></rule_foreign_cms_probe_patterns>
+                <rule_library_user_agent_level>2</rule_library_user_agent_level>
+                <rule_library_user_agent_patterns><![CDATA[# Matched against the user agent; an empty user agent always counts.
+^python-(requests|httpx|urllib)
+^(curl|wget|libwww-perl|lwp-trivial|httpie|winhttp)/
+^go-http-client
+^java/
+^okhttp
+^(aiohttp|scrapy|node-fetch|axios|undici|got|colly)(/|\b)
+^(apache-httpclient|guzzlehttp|php)/]]></rule_library_user_agent_patterns>
+                <rule_error_ratio_level>2</rule_error_ratio_level>
+                <rule_error_ratio_min_requests>100</rule_error_ratio_min_requests>
+                <rule_error_ratio_min_percent>80</rule_error_ratio_min_percent>
+            </analysis>
+            <ai>
+                <enabled>0</enabled>
+                <provider>openai_compatible</provider>
+                <timeout>30</timeout>
+                <max_tokens>1500</max_tokens>
+                <temperature>0</temperature>
+                <structured_output>json_schema</structured_output>
+                <min_severity>2</min_severity>
+                <max_calls_per_hour>30</max_calls_per_hour>
+                <max_tokens_per_hour>300000</max_tokens_per_hour>
+                <ip_disclosure>prefix</ip_disclosure>
+            </ai>
+            <mitigation>
+                <enabled>1</enabled>
+                <platform>fastly</platform>
+                <block_min_severity>3</block_min_severity>
+                <review_days>30</review_days>
+                <fastly_blocklist_acl>magelion_blocklist</fastly_blocklist_acl>
+                <fastly_allowlist_acl>magelion_allowlist</fastly_allowlist_acl>
+                <fastly_rules_dictionary>magelion_block_rules</fastly_rules_dictionary>
+                <nginx_include_file>/etc/nginx/conf.d/aisentinel-blocklist.conf</nginx_include_file>
+                <varnish_acl>magelion_blocklist</varnish_acl>
+                <aws_ip_set_name>aisentinel-blocklist</aws_ip_set_name>
+                <aws_scope>REGIONAL</aws_scope>
+            </mitigation>
+            <fastly_block>
+                <enabled>0</enabled>
+                <credentials_source>module</credentials_source>
+                <api_base_url>https://api.fastly.com</api_base_url>
+                <default_ttl_hours>24</default_ttl_hours>
+                <max_ttl_days>90</max_ttl_days>
+                <recent_orders_days>90</recent_orders_days>
+            </fastly_block>
+            <autoblock>
+                <enabled>0</enabled>
+                <mode>dry_run</mode>
+                <min_severity>4</min_severity>
+                <min_ai_confidence>0.9</min_ai_confidence>
+                <require_ai_block>0</require_ai_block>
+                <max_per_hour>10</max_per_hour>
+                <ttl_steps>24,168,720</ttl_steps>
+                <paths>1</paths>
+                <user_agents>0</user_agents>
+            </autoblock>
+            <newrelic_verify>
+                <enabled>0</enabled>
+                <region>us</region>
+                <nrql>SELECT count(*) FROM Log WHERE client_ip = {ip} SINCE 30 minutes ago</nrql>
+                <min_requests>50</min_requests>
+            </newrelic_verify>
+            <notification>
+                <enabled>0</enabled>
+                <sender_identity>general</sender_identity>
+                <action_info>none</action_info>
+                <action_low>digest</action_low>
+                <action_medium>email</action_medium>
+                <action_high>email</action_high>
+                <action_critical>email</action_critical>
+                <notify_closed>0</notify_closed>
+                <max_emails_per_hour>20</max_emails_per_hour>
+                <digest_schedule>0 7 * * *</digest_schedule>
+                <alert_template>magelion_aisentinel_notification_alert_template</alert_template>
+                <digest_template>magelion_aisentinel_notification_digest_template</digest_template>
+            </notification>
+            <retention>
+                <event_days>90</event_days>
+                <alert_days>365</alert_days>
+                <audit_days>365</audit_days>
+            </retention>
+        </magelion_aisentinel>
+    </default>
+</config>

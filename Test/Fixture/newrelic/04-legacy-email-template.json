@@ -1,0 +1,11 @@
+{
+  "condition": ["Anomalous user agents by volume"],
+  "state": "ACTIVATED",
+  "priority": "HIGH",
+  "client_ip": ["192.0.2.55"],
+  "ja3_fingerprint": "N/A",
+  "user_agent": ["python-requests/2.31.0"],
+  "opened_at": "1790296157823",
+  "issue_url": "https://radar-api.service.newrelic.com/accounts/0000000/issues/0a1b2c3d-0000-4000-8000-000000000003?notifier=EMAIL",
+  "top_404_urls": [{"url": "/modules/ps_facetedsearch/config.xml", "count": 80}, {"url": "/null", "count": 2}]
+}

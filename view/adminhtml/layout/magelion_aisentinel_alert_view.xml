@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="content">
+            <block class="Magento\Backend\Block\Template"
+                   name="magelion_aisentinel.alert.view"
+                   template="MageLion_AiSentinel::alert/view.phtml">
+                <arguments>
+                    <argument name="view_model" xsi:type="object">MageLion\AiSentinel\ViewModel\AlertDetails</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

@@ -1,0 +1,296 @@
+<?xml version="1.0"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <!--
+        One row per alert of the source (e.g. one New Relic issue), not per delivery: the "open" and the
+        "closed" notification of the same issue update the same row.
+    -->
+    <table name="magelion_aisentinel_alert" resource="default" engine="innodb" comment="AI Sentinel Normalized Alert">
+        <column xsi:type="int" name="alert_id" unsigned="true" nullable="false" identity="true" comment="Alert ID"/>
+        <column xsi:type="varchar" name="source_code" length="32" nullable="false" comment="Inbound Source Code"/>
+        <column xsi:type="varchar" name="external_id" length="128" nullable="false" comment="Alert ID In The Source"/>
+        <column xsi:type="varchar" name="state" length="16" nullable="false" comment="open / closed"/>
+        <column xsi:type="varchar" name="title" length="512" nullable="true" comment="Title"/>
+        <column xsi:type="varchar" name="condition_name" length="255" nullable="true" comment="Condition Name"/>
+        <column xsi:type="varchar" name="condition_ref" length="64" nullable="true" comment="Condition ID In The Source"/>
+        <column xsi:type="varchar" name="source_priority" length="32" nullable="true" comment="Priority Reported By The Source"/>
+        <column xsi:type="varchar" name="source_url" length="1024" nullable="true" comment="Alert URL In The Source"/>
+        <column xsi:type="varchar" name="subjects_summary" length="512" nullable="true" comment="Subjects Summary For Grids"/>
+        <column xsi:type="mediumtext" name="context" nullable="true" comment="Sanitized Context JSON"/>
+        <column xsi:type="smallint" name="closed_without_open" unsigned="true" nullable="false" default="0"
+                comment="Closed Notification Received Without A Previous Open"/>
+        <column xsi:type="int" name="first_event_id" unsigned="true" nullable="true" comment="First Event ID"/>
+        <column xsi:type="int" name="last_event_id" unsigned="true" nullable="true" comment="Last Event ID"/>
+        <column xsi:type="smallint" name="severity" unsigned="true" nullable="true"
+                comment="Severity Level (0 info ... 4 critical), Null Until Analysed"/>
+        <column xsi:type="mediumtext" name="analysis" nullable="true" comment="Analysis JSON (Base Level And Findings)"/>
+        <column xsi:type="timestamp" name="analyzed_at" on_update="false" nullable="true" comment="Analysed At"/>
+        <column xsi:type="varchar" name="ai_verdict" length="16" nullable="true"
+                comment="Most Serious AI Verdict Of Its Subjects (Last Analysis)"/>
+        <column xsi:type="decimal" name="ai_confidence" scale="3" precision="4" unsigned="true" nullable="true"
+                comment="Confidence Of That Verdict"/>
+        <column xsi:type="timestamp" name="ai_analyzed_at" on_update="false" nullable="true" comment="AI Analysed At"/>
+        <column xsi:type="text" name="autoblock_rules" nullable="true"
+                comment="Automatic Rule Block Decisions JSON (Paths, User Agents)"/>
+        <column xsi:type="smallint" name="autoblock_email_pending" unsigned="true" nullable="false" default="0"
+                comment="An Automatic Rule Block Still Has To Be Emailed"/>
+        <!--
+            Follow-up (analysis + notification) still to run after the last notification of the source.
+            followup_version grows with every notification, so a follow-up only clears the flag if nothing
+            new arrived while it was running.
+        -->
+        <column xsi:type="smallint" name="followup_pending" unsigned="true" nullable="false" default="0"
+                comment="Follow-Up Pending"/>
+        <column xsi:type="int" name="followup_version" unsigned="true" nullable="false" default="0"
+                comment="Follow-Up Version"/>
+        <column xsi:type="varchar" name="followup_trigger" length="32" nullable="true"
+                comment="Outcome That Requested The Follow-Up"/>
+        <column xsi:type="smallint" name="followup_attempts" unsigned="true" nullable="false" default="0"
+                comment="Failed Follow-Up Attempts"/>
+        <column xsi:type="timestamp" name="followup_locked_at" on_update="false" nullable="true"
+                comment="Follow-Up Started At"/>
+        <column xsi:type="text" name="followup_error" nullable="true" comment="Last Follow-Up Error"/>
+        <column xsi:type="smallint" name="notified_level" unsigned="true" nullable="true"
+                comment="Highest Severity Already Emailed"/>
+        <column xsi:type="timestamp" name="notified_at" on_update="false" nullable="true" comment="Last Emailed At"/>
+        <column xsi:type="timestamp" name="closed_notified_at" on_update="false" nullable="true"
+                comment="Closure Emailed At"/>
+        <column xsi:type="smallint" name="digest_pending" unsigned="true" nullable="false" default="0"
+                comment="Waiting For The Next Digest"/>
+        <column xsi:type="timestamp" name="digested_at" on_update="false" nullable="true" comment="Included In A Digest At"/>
+        <column xsi:type="timestamp" name="opened_at" nullable="true" comment="Opened At (Source Time, UTC)"/>
+        <column xsi:type="timestamp" name="closed_at" nullable="true" comment="Closed At (Source Time, Else Reception Time, UTC)"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Created At"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Updated At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="alert_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="MAGELION_AISENTINEL_ALERT_SOURCE_CODE_EXTERNAL_ID">
+            <column name="source_code"/>
+            <column name="external_id"/>
+        </constraint>
+        <index referenceId="MAGELION_AISENTINEL_ALERT_STATE" indexType="btree">
+            <column name="state"/>
+        </index>
+        <index referenceId="MAGELION_AISENTINEL_ALERT_CREATED_AT" indexType="btree">
+            <column name="created_at"/>
+        </index>
+        <index referenceId="MAGELION_AISENTINEL_ALERT_SEVERITY" indexType="btree">
+            <column name="severity"/>
+        </index>
+        <index referenceId="MAGELION_AISENTINEL_ALERT_FOLLOWUP_PENDING" indexType="btree">
+            <column name="followup_pending"/>
+        </index>
+        <index referenceId="MAGELION_AISENTINEL_ALERT_DIGEST_PENDING" indexType="btree">
+            <column name="digest_pending"/>
+        </index>
+    </table>
+
+    <table name="magelion_aisentinel_alert_subject" resource="default" engine="innodb"
+           comment="AI Sentinel Alert Subject (IP, fingerprint, user agent...)">
+        <column xsi:type="int" name="subject_id" unsigned="true" nullable="false" identity="true" comment="Subject ID"/>
+        <column xsi:type="int" name="alert_id" unsigned="true" nullable="false" comment="Alert ID"/>
+        <column xsi:type="varchar" name="type" length="16" nullable="false" comment="ip / ja3 / ja4 / user_agent"/>
+        <column xsi:type="varchar" name="value" length="512" nullable="false" comment="Normalized Value"/>
+        <column xsi:type="varchar" name="first_seen_state" length="16" nullable="false"
+                comment="Alert State Of The Event That First Reported It"/>
+        <column xsi:type="int" name="first_event_id" unsigned="true" nullable="true" comment="First Event ID"/>
+        <column xsi:type="smallint" name="severity" unsigned="true" nullable="true" comment="Severity Level Of This Subject"/>
+        <column xsi:type="smallint" name="notified" unsigned="true" nullable="false" default="0"
+                comment="Already Included In An Email"/>
+        <column xsi:type="varchar" name="ai_verdict" length="16" nullable="true" comment="AI Verdict (Last Analysis)"/>
+        <column xsi:type="decimal" name="ai_confidence" scale="3" precision="4" unsigned="true" nullable="true"
+                comment="AI Confidence"/>
+        <column xsi:type="varchar" name="ai_recommended_action" length="16" nullable="true"
+                comment="AI Recommended Action"/>
+        <column xsi:type="varchar" name="autoblock_status" length="16" nullable="true"
+                comment="Automatic Block Decision: blocked / dry_run / skipped / already_blocked"/>
+        <column xsi:type="varchar" name="autoblock_reason" length="512" nullable="true" comment="Why"/>
+        <column xsi:type="int" name="autoblock_mitigation_id" unsigned="true" nullable="true" comment="Block Record"/>
+        <column xsi:type="smallint" name="autoblock_notified" unsigned="true" nullable="false" default="1"
+                comment="Automatic Block Already Emailed"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Created At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="subject_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="MAGELION_AISENTINEL_ALERT_SUBJECT_ALERT_ID_TYPE_VALUE">
+            <column name="alert_id"/>
+            <column name="type"/>
+            <column name="value"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGELION_AISENTINEL_ALERT_SUBJECT_ALERT_ID"
+                    table="magelion_aisentinel_alert_subject" column="alert_id"
+                    referenceTable="magelion_aisentinel_alert" referenceColumn="alert_id" onDelete="CASCADE"/>
+        <index referenceId="MAGELION_AISENTINEL_ALERT_SUBJECT_TYPE_VALUE" indexType="btree">
+            <column name="type"/>
+            <column name="value"/>
+        </index>
+    </table>
+
+    <!--
+        One row per distinct delivery (payload hash). Stored BEFORE anything else happens, so nothing
+        the source sent is ever lost even if normalization or later stages fail.
+    -->
+    <table name="magelion_aisentinel_event" resource="default" engine="innodb" comment="AI Sentinel Received Event">
+        <column xsi:type="int" name="event_id" unsigned="true" nullable="false" identity="true" comment="Event ID"/>
+        <column xsi:type="varchar" name="source_code" length="32" nullable="false" comment="Inbound Source Code"/>
+        <column xsi:type="varchar" name="dedupe_key" length="64" nullable="false" comment="SHA-256 Of Source + Body"/>
+        <column xsi:type="varchar" name="status" length="16" nullable="false" default="received"
+                comment="received / processing / processed / rejected / failed"/>
+        <column xsi:type="varchar" name="outcome" length="32" nullable="true" comment="Processing Outcome"/>
+        <column xsi:type="int" name="alert_id" unsigned="true" nullable="true" comment="Alert ID"/>
+        <column xsi:type="varchar" name="remote_ip" length="45" nullable="true" comment="Sender IP"/>
+        <column xsi:type="varchar" name="user_agent" length="255" nullable="true" comment="Sender User Agent"/>
+        <column xsi:type="mediumtext" name="payload" nullable="false" comment="Raw Body"/>
+        <column xsi:type="int" name="payload_size" unsigned="true" nullable="false" default="0" comment="Body Size In Bytes"/>
+        <column xsi:type="smallint" name="delivery_count" unsigned="true" nullable="false" default="1"
+                comment="Times The Same Body Was Received"/>
+        <column xsi:type="smallint" name="attempts" unsigned="true" nullable="false" default="0"
+                comment="Processing Attempts"/>
+        <column xsi:type="text" name="error_message" nullable="true" comment="Last Error"/>
+        <column xsi:type="timestamp" name="received_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="First Received At"/>
+        <column xsi:type="timestamp" name="last_received_at" on_update="false" nullable="true" comment="Last Received At"/>
+        <column xsi:type="timestamp" name="locked_at" on_update="false" nullable="true"
+                comment="Last Processing Attempt Started At"/>
+        <column xsi:type="timestamp" name="processed_at" on_update="false" nullable="true" comment="Processed At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="event_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="MAGELION_AISENTINEL_EVENT_DEDUPE_KEY">
+            <column name="dedupe_key"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGELION_AISENTINEL_EVENT_ALERT_ID"
+                    table="magelion_aisentinel_event" column="alert_id"
+                    referenceTable="magelion_aisentinel_alert" referenceColumn="alert_id" onDelete="SET NULL"/>
+        <index referenceId="MAGELION_AISENTINEL_EVENT_STATUS_RECEIVED_AT" indexType="btree">
+            <column name="status"/>
+            <column name="received_at"/>
+        </index>
+        <index referenceId="MAGELION_AISENTINEL_EVENT_RECEIVED_AT" indexType="btree">
+            <column name="received_at"/>
+        </index>
+    </table>
+
+    <!--
+        One row per AI analysis attempt of an alert (also the skipped and failed ones, so the admin can
+        see why an alert has no verdict). Kept with the alert: deleted with it.
+    -->
+    <table name="magelion_aisentinel_ai_analysis" resource="default" engine="innodb" comment="AI Sentinel AI Analysis">
+        <column xsi:type="int" name="analysis_id" unsigned="true" nullable="false" identity="true" comment="Analysis ID"/>
+        <column xsi:type="int" name="alert_id" unsigned="true" nullable="false" comment="Alert ID"/>
+        <column xsi:type="varchar" name="status" length="16" nullable="false"
+                comment="ok / invalid / error / skipped_budget"/>
+        <column xsi:type="smallint" name="shadow" unsigned="true" nullable="false" default="1"
+                comment="Recorded Only, Not Used For Decisions"/>
+        <column xsi:type="smallint" name="is_comparison" unsigned="true" nullable="false" default="0"
+                comment="Run With Another Model Than The Configured One (Never Sets The Alert Verdict)"/>
+        <column xsi:type="varchar" name="provider" length="32" nullable="true" comment="Provider Code"/>
+        <column xsi:type="varchar" name="model" length="128" nullable="true" comment="Model"/>
+        <column xsi:type="varchar" name="prompt_version" length="16" nullable="false" comment="Prompt Version"/>
+        <column xsi:type="varchar" name="input_hash" length="64" nullable="false" comment="SHA-256 Of The Input"/>
+        <column xsi:type="varchar" name="verdict" length="16" nullable="true" comment="Most Serious Verdict"/>
+        <column xsi:type="decimal" name="confidence" scale="3" precision="4" unsigned="true" nullable="true"
+                comment="Confidence Of That Verdict"/>
+        <column xsi:type="mediumtext" name="result" nullable="true" comment="Validated Result JSON"/>
+        <column xsi:type="mediumtext" name="raw_output" nullable="true" comment="Answer As Received (Truncated)"/>
+        <column xsi:type="text" name="error_message" nullable="true" comment="Error Or Validation Problems"/>
+        <column xsi:type="int" name="input_tokens" unsigned="true" nullable="false" default="0" comment="Input Tokens"/>
+        <column xsi:type="int" name="output_tokens" unsigned="true" nullable="false" default="0" comment="Output Tokens"/>
+        <column xsi:type="int" name="latency_ms" unsigned="true" nullable="false" default="0" comment="Latency (ms)"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Created At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="analysis_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGELION_AISENTINEL_AI_ANALYSIS_ALERT_ID"
+                    table="magelion_aisentinel_ai_analysis" column="alert_id"
+                    referenceTable="magelion_aisentinel_alert" referenceColumn="alert_id" onDelete="CASCADE"/>
+        <index referenceId="MAGELION_AISENTINEL_AI_ANALYSIS_ALERT_ID_CREATED_AT" indexType="btree">
+            <column name="alert_id"/>
+            <column name="created_at"/>
+        </index>
+        <index referenceId="MAGELION_AISENTINEL_AI_ANALYSIS_CREATED_AT" indexType="btree">
+            <column name="created_at"/>
+        </index>
+    </table>
+
+    <!--
+        Blocks applied at the edge (one row per block; history is kept). active_key is set only while the
+        block is pending or active, and is unique: two blocks of the same address can never be active at
+        once, even if two admins click at the same time.
+    -->
+    <table name="magelion_aisentinel_mitigation" resource="default" engine="innodb" comment="AI Sentinel Edge Block">
+        <column xsi:type="int" name="mitigation_id" unsigned="true" nullable="false" identity="true" comment="Mitigation ID"/>
+        <column xsi:type="int" name="alert_id" unsigned="true" nullable="true" comment="Alert ID"/>
+        <column xsi:type="varchar" name="target" length="32" nullable="false" comment="Where: fastly_acl (IPs) / fastly_dict (rules)"/>
+        <column xsi:type="varchar" name="value" length="256" nullable="false" comment="Blocked CIDR Or Rule Key (uatoken:, ua:, ja3:, ja4:, path:)"/>
+        <column xsi:type="varchar" name="active_key" length="300" nullable="true" comment="target|value While Pending Or Active"/>
+        <column xsi:type="varchar" name="status" length="16" nullable="false"
+                comment="pending / active / expired / revoked / failed / dry_run"/>
+        <column xsi:type="varchar" name="origin" length="16" nullable="false" default="manual" comment="manual / auto"/>
+        <column xsi:type="varchar" name="actor" length="128" nullable="false" comment="admin:user / cli / system"/>
+        <column xsi:type="varchar" name="reason" length="512" nullable="true" comment="Reason"/>
+        <column xsi:type="varchar" name="acl_name" length="64" nullable="true" comment="Fastly ACL Or Dictionary Name"/>
+        <column xsi:type="varchar" name="acl_id" length="64" nullable="true" comment="Fastly ACL Or Dictionary ID"/>
+        <column xsi:type="varchar" name="entry_id" length="256" nullable="true" comment="Fastly ACL Entry ID Or Dictionary Item Key"/>
+        <column xsi:type="smallint" name="repeat_count" unsigned="true" nullable="false" default="1"
+                comment="Times This Address Has Been Blocked"/>
+        <column xsi:type="timestamp" name="expires_at" on_update="false" nullable="false" comment="Expires At (UTC)"/>
+        <column xsi:type="timestamp" name="revoked_at" on_update="false" nullable="true" comment="Revoked At"/>
+        <column xsi:type="varchar" name="revoked_by" length="128" nullable="true" comment="Revoked By"/>
+        <column xsi:type="text" name="error_message" nullable="true" comment="Last Error"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Created At"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Updated At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="mitigation_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="MAGELION_AISENTINEL_MITIGATION_ACTIVE_KEY">
+            <column name="active_key"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGELION_AISENTINEL_MITIGATION_ALERT_ID"
+                    table="magelion_aisentinel_mitigation" column="alert_id"
+                    referenceTable="magelion_aisentinel_alert" referenceColumn="alert_id" onDelete="SET NULL"/>
+        <index referenceId="MAGELION_AISENTINEL_MITIGATION_STATUS_EXPIRES_AT" indexType="btree">
+            <column name="status"/>
+            <column name="expires_at"/>
+        </index>
+        <index referenceId="MAGELION_AISENTINEL_MITIGATION_VALUE" indexType="btree">
+            <column name="value"/>
+        </index>
+    </table>
+
+    <!-- Append-only: rows are only ever inserted, and removed by the retention cron. -->
+    <table name="magelion_aisentinel_audit" resource="default" engine="innodb" comment="AI Sentinel Audit Log">
+        <column xsi:type="int" name="audit_id" unsigned="true" nullable="false" identity="true" comment="Audit ID"/>
+        <column xsi:type="varchar" name="actor" length="128" nullable="false" comment="system / cron / cli / admin:user"/>
+        <column xsi:type="varchar" name="action" length="64" nullable="false" comment="Action Code"/>
+        <column xsi:type="varchar" name="entity_type" length="32" nullable="true" comment="Entity Type"/>
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="true" comment="Entity ID"/>
+        <column xsi:type="varchar" name="message" length="1024" nullable="false" comment="Message"/>
+        <column xsi:type="text" name="data" nullable="true" comment="Details JSON"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Created At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="audit_id"/>
+        </constraint>
+        <index referenceId="MAGELION_AISENTINEL_AUDIT_CREATED_AT" indexType="btree">
+            <column name="created_at"/>
+        </index>
+        <index referenceId="MAGELION_AISENTINEL_AUDIT_ENTITY_TYPE_ENTITY_ID" indexType="btree">
+            <column name="entity_type"/>
+            <column name="entity_id"/>
+        </index>
+    </table>
+</schema>

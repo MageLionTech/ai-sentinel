@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Cron:etc/crontab.xsd">
+    <group id="default">
+        <!--
+            Safety net for the queue: processes events whose message was never published or whose
+            consumer died mid-way, and retries failed alert follow-ups (analysis and notification).
+            The queue consumer is still the normal (fast) path.
+        -->
+        <job name="magelion_aisentinel_process_pending"
+             instance="MageLion\AiSentinel\Cron\ProcessPendingEvents"
+             method="execute">
+            <schedule>*/5 * * * *</schedule>
+        </job>
+        <job name="magelion_aisentinel_send_digest"
+             instance="MageLion\AiSentinel\Cron\SendDigest"
+             method="execute">
+            <config_path>magelion_aisentinel/notification/digest_schedule</config_path>
+        </job>
+        <!-- Edge blocks: remove the expired ones, and keep the record in line with Fastly. -->
+        <job name="magelion_aisentinel_expire_blocks"
+             instance="MageLion\AiSentinel\Cron\ExpireBlocks"
+             method="execute">
+            <schedule>*/5 * * * *</schedule>
+        </job>
+        <job name="magelion_aisentinel_reconcile_blocks"
+             instance="MageLion\AiSentinel\Cron\ReconcileBlocks"
+             method="execute">
+            <schedule>17 * * * *</schedule>
+        </job>
+        <job name="magelion_aisentinel_cleanup"
+             instance="MageLion\AiSentinel\Cron\Cleanup"
+             method="execute">
+            <schedule>30 3 * * *</schedule>
+        </job>
+    </group>
+</config>

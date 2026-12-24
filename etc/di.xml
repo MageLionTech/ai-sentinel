@@ -1,0 +1,310 @@
+<?xml version="1.0"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+
+    <!-- Own log channel: var/log/aisentinel.log -->
+    <virtualType name="MageLion\AiSentinel\Logger\Logger" type="Magento\Framework\Logger\Monolog">
+        <arguments>
+            <argument name="name" xsi:type="string">aisentinel</argument>
+            <argument name="handlers" xsi:type="array">
+                <item name="system" xsi:type="object">MageLion\AiSentinel\Logger\Handler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="MageLion\AiSentinel\Controller\Webhook\Receive">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+            <!-- Proxy: rejected requests (403) never build the processing pipeline. -->
+            <argument name="immediateProcessor" xsi:type="object">MageLion\AiSentinel\Model\Processing\ImmediateProcessor\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Processing\ImmediateProcessor">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\AutoBlock\AutoBlocker">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <!--
+        Verifiers an automatic block must pass (item name = code). None by default; the New Relic one is
+        enabled from its own config group (it refuses nothing while disabled).
+    -->
+    <type name="MageLion\AiSentinel\Model\AutoBlock\AutoBlockPolicy">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+            <argument name="verifiers" xsi:type="array">
+                <item name="newrelic_nerdgraph" xsi:type="object">MageLion\AiSentinel\Model\Source\NewRelic\NerdGraphVerifier</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Ingestion\EventIngestor">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Processing\EventProcessor">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Audit\AuditLogger">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Cron\ProcessPendingEvents">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Cron\Cleanup">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Cron\SendDigest">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Processing\AlertFollowUp">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Ai\AiAnalyzer">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Llm\Http\OpenAiCompatible">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Llm\Http\Anthropic">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Mitigation\BlockManager">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Cron\ExpireBlocks">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Cron\ReconcileBlocks">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Notification\AlertNotifier">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+
+    <!--
+        Inbound sources. Adding a monitoring tool: implement InboundSourceInterface and add one item
+        here - the item name is its code, used in the webhook URL and in its "source_<code>" config group.
+    -->
+    <!--
+        Generic source: the same documented JSON schema as the New Relic template, for any tool whose
+        webhook body can be templated (Elastic/Kibana, Grafana, Datadog...).
+    -->
+    <virtualType name="MageLion\AiSentinel\Model\Source\GenericSource" type="MageLion\AiSentinel\Model\Source\NewRelic\Source">
+        <arguments>
+            <argument name="code" xsi:type="string">generic</argument>
+            <argument name="label" xsi:type="string">Generic JSON (Elastic, Grafana, Datadog...)</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageLion\AiSentinel\Model\Source\Pool">
+        <arguments>
+            <argument name="sources" xsi:type="array">
+                <item name="newrelic" xsi:type="object">MageLion\AiSentinel\Model\Source\NewRelic\Source</item>
+                <item name="generic" xsi:type="object">MageLion\AiSentinel\Model\Source\GenericSource</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!--
+        Evidence extractors, by source code: turn a source's stored alert context into the
+        source-independent evidence the rules read.
+    -->
+    <type name="MageLion\AiSentinel\Model\Analysis\EvidenceExtractorPool">
+        <arguments>
+            <argument name="extractors" xsi:type="array">
+                <item name="newrelic" xsi:type="object">MageLion\AiSentinel\Model\Source\NewRelic\EvidenceExtractor</item>
+                <item name="generic" xsi:type="object">MageLion\AiSentinel\Model\Source\NewRelic\EvidenceExtractor</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!--
+        Analysis rules (item name = rule code). Each one reads its level and settings from
+        magelion_aisentinel/analysis/rule_<code>_*. The URL pattern rules share one class.
+    -->
+    <virtualType name="MageLion\AiSentinel\Model\Analysis\Rule\SecretProbeRule"
+                 type="MageLion\AiSentinel\Model\Analysis\Rule\UrlPatternRule">
+        <arguments>
+            <argument name="code" xsi:type="string">secret_probe</argument>
+            <argument name="label" xsi:type="string">Probing for secret or configuration files</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageLion\AiSentinel\Model\Analysis\Rule\WebshellProbeRule"
+                 type="MageLion\AiSentinel\Model\Analysis\Rule\UrlPatternRule">
+        <arguments>
+            <argument name="code" xsi:type="string">webshell_probe</argument>
+            <argument name="label" xsi:type="string">Probing for webshells or exploits</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageLion\AiSentinel\Model\Analysis\Rule\ForeignCmsProbeRule"
+                 type="MageLion\AiSentinel\Model\Analysis\Rule\UrlPatternRule">
+        <arguments>
+            <argument name="code" xsi:type="string">foreign_cms_probe</argument>
+            <argument name="label" xsi:type="string">Fingerprinting of other platforms</argument>
+        </arguments>
+    </virtualType>
+    <type name="MageLion\AiSentinel\Model\Analysis\Rule\UrlPatternRule">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Analysis\Rule\UserAgentRule">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Analysis\RulePool">
+        <arguments>
+            <argument name="rules" xsi:type="array">
+                <item name="secret_probe" xsi:type="object">MageLion\AiSentinel\Model\Analysis\Rule\SecretProbeRule</item>
+                <item name="webshell_probe" xsi:type="object">MageLion\AiSentinel\Model\Analysis\Rule\WebshellProbeRule</item>
+                <item name="foreign_cms_probe" xsi:type="object">MageLion\AiSentinel\Model\Analysis\Rule\ForeignCmsProbeRule</item>
+                <item name="library_user_agent" xsi:type="object">MageLion\AiSentinel\Model\Analysis\Rule\UserAgentRule</item>
+                <item name="error_ratio" xsi:type="object">MageLion\AiSentinel\Model\Analysis\Rule\ErrorRatioRule</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- LLM providers for the AI analysis (item name = code, as in the "provider" setting). -->
+    <type name="MageLion\AiSentinel\Model\Llm\ProviderPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="openai_compatible" xsi:type="object">MageLion\AiSentinel\Model\Llm\Http\OpenAiCompatible</item>
+                <item name="anthropic" xsi:type="object">MageLion\AiSentinel\Model\Llm\Http\Anthropic</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!--
+        Mitigation playbooks (item name = platform code, as in the "Edge Platform" setting). An
+        extension module can add its own platform here.
+    -->
+    <type name="MageLion\AiSentinel\Model\Mitigation\PlaybookPool">
+        <arguments>
+            <argument name="playbooks" xsi:type="array">
+                <item name="fastly" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Playbook\Fastly</item>
+                <item name="cloudflare" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Playbook\Cloudflare</item>
+                <item name="nginx" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Playbook\Nginx</item>
+                <item name="apache" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Playbook\Apache</item>
+                <item name="varnish" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Playbook\Varnish</item>
+                <item name="aws_waf" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Playbook\AwsWaf</item>
+                <item name="other" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Playbook\Other</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- The CLI must not instantiate the whole pipeline just to list commands. -->
+    <type name="MageLion\AiSentinel\Console\Command\ReplayCommand">
+        <arguments>
+            <argument name="ingestor" xsi:type="object">MageLion\AiSentinel\Model\Ingestion\EventIngestor\Proxy</argument>
+            <argument name="eventProcessor" xsi:type="object">MageLion\AiSentinel\Model\Processing\EventProcessor\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Console\Command\AnalyzeCommand">
+        <arguments>
+            <argument name="analyzer" xsi:type="object">MageLion\AiSentinel\Model\Analysis\AlertAnalyzer\Proxy</argument>
+            <argument name="alertStorage" xsi:type="object">MageLion\AiSentinel\Model\Storage\AlertStorage\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Console\Command\AiAnalyzeCommand">
+        <arguments>
+            <argument name="aiAnalyzer" xsi:type="object">MageLion\AiSentinel\Model\Ai\AiAnalyzer\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Console\Command\FastlyCheckCommand">
+        <arguments>
+            <argument name="preflight" xsi:type="object">MageLion\AiSentinel\Model\Fastly\Preflight\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Console\Command\BlockCommand">
+        <arguments>
+            <argument name="blockManager" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\BlockManager\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="Magento\Framework\Console\CommandListInterface">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="magelionAiSentinelReplay" xsi:type="object">MageLion\AiSentinel\Console\Command\ReplayCommand</item>
+                <item name="magelionAiSentinelAnalyze" xsi:type="object">MageLion\AiSentinel\Console\Command\AnalyzeCommand</item>
+                <item name="magelionAiSentinelAiAnalyze" xsi:type="object">MageLion\AiSentinel\Console\Command\AiAnalyzeCommand</item>
+                <item name="magelionAiSentinelFastlyCheck" xsi:type="object">MageLion\AiSentinel\Console\Command\FastlyCheckCommand</item>
+                <item name="magelionAiSentinelBlock" xsi:type="object">MageLion\AiSentinel\Console\Command\BlockCommand</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Admin grids -->
+    <virtualType name="MageLion\AiSentinel\Model\ResourceModel\Alert\Grid\Collection"
+                 type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">magelion_aisentinel_alert</argument>
+            <argument name="resourceModel" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Alert</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageLion\AiSentinel\Model\ResourceModel\Event\Grid\Collection"
+                 type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">magelion_aisentinel_event</argument>
+            <argument name="resourceModel" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Event</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageLion\AiSentinel\Model\ResourceModel\Audit\Grid\Collection"
+                 type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">magelion_aisentinel_audit</argument>
+            <argument name="resourceModel" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Audit</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageLion\AiSentinel\Model\ResourceModel\Mitigation\Grid\Collection"
+                 type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">magelion_aisentinel_mitigation</argument>
+            <argument name="resourceModel" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Mitigation</argument>
+        </arguments>
+    </virtualType>
+    <type name="Magento\Framework\View\Element\UiComponent\DataProvider\CollectionFactory">
+        <arguments>
+            <argument name="collections" xsi:type="array">
+                <item name="magelion_aisentinel_alert_listing_data_source" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Alert\Grid\Collection</item>
+                <item name="magelion_aisentinel_event_listing_data_source" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Event\Grid\Collection</item>
+                <item name="magelion_aisentinel_audit_listing_data_source" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Audit\Grid\Collection</item>
+                <item name="magelion_aisentinel_block_listing_data_source" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Mitigation\Grid\Collection</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

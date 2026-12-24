@@ -1,0 +1,15 @@
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<!--@subject {{var subject_line}} @-->
+<!--@vars {
+"var subject_line":"Email Subject",
+"var notification":"Notification Data (alert, subjects, kind, admin URL)"
+} @-->
+
+<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;max-width:900px;">
+{{block class="MageLion\\AiSentinel\\Block\\Email\\Notification" area="adminhtml" template="MageLion_AiSentinel::email/alert.phtml" notification=$notification}}
+</div>

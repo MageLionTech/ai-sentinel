@@ -1,0 +1,16 @@
+{
+  "id": "0a1b2c3d-0000-4000-8000-000000000006",
+  "issueUrl": "https://radar-api.service.newrelic.com/accounts/0000000/issues/0a1b2c3d-0000-4000-8000-000000000006?notifier=WEBHOOK",
+  "title": "192.0.2.61_ query result is > 20.0 on 'Anomalous user agents by volume'",
+  "priority": "HIGH",
+  "impactedEntities": ["192.0.2.61_", "192.0.2.62_", "198.51.100.63_", "203.0.113.64_"],
+  "state": "ACTIVATED",
+  "trigger": "INCIDENT_ADDED",
+  "isCorrelated": false,
+  "createdAt": 1790648635999,
+  "updatedAt": 1790746858190,
+  "sources": ["newrelic"],
+  "alertPolicyNames": ["Traffic"],
+  "alertConditionNames": ["Anomalous user agents by volume"],
+  "workflowName": "Traffic workflow"
+}

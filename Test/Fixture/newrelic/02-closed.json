@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "issue_id": "0a1b2c3d-0000-4000-8000-000000000001",
+  "trigger": "STATE_CHANGE",
+  "state": "CLOSED",
+  "priority": "CRITICAL",
+  "title": "203.0.113.10 query result is > 40.0 for 3 minutes on '404 burst per IP'",
+  "condition": ["404 burst per IP"],
+  "condition_id": [10000001],
+  "client_ip": ["203.0.113.10"],
+  "user_agent": "N/A",
+  "opened_at": "1790296157823",
+  "updated_at": "1790296757823",
+  "issue_url": "https://radar-api.service.newrelic.com/accounts/0000000/issues/0a1b2c3d-0000-4000-8000-000000000001?notifier=WEBHOOK"
+}

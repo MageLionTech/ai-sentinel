@@ -1,0 +1,197 @@
+{
+    "magelion_aisentinel_alert": {
+        "column": {
+            "alert_id": true,
+            "source_code": true,
+            "external_id": true,
+            "state": true,
+            "title": true,
+            "condition_name": true,
+            "condition_ref": true,
+            "source_priority": true,
+            "source_url": true,
+            "subjects_summary": true,
+            "context": true,
+            "closed_without_open": true,
+            "first_event_id": true,
+            "last_event_id": true,
+            "opened_at": true,
+            "closed_at": true,
+            "created_at": true,
+            "updated_at": true,
+            "severity": true,
+            "analysis": true,
+            "analyzed_at": true,
+            "followup_pending": true,
+            "followup_version": true,
+            "followup_trigger": true,
+            "followup_attempts": true,
+            "followup_locked_at": true,
+            "followup_error": true,
+            "notified_level": true,
+            "notified_at": true,
+            "closed_notified_at": true,
+            "digest_pending": true,
+            "digested_at": true,
+            "ai_verdict": true,
+            "ai_confidence": true,
+            "ai_analyzed_at": true,
+            "autoblock_rules": true,
+            "autoblock_email_pending": true
+        },
+        "index": {
+            "MAGELION_AISENTINEL_ALERT_STATE": true,
+            "MAGELION_AISENTINEL_ALERT_CREATED_AT": true,
+            "MAGELION_AISENTINEL_ALERT_SEVERITY": true,
+            "MAGELION_AISENTINEL_ALERT_FOLLOWUP_PENDING": true,
+            "MAGELION_AISENTINEL_ALERT_DIGEST_PENDING": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGELION_AISENTINEL_ALERT_SOURCE_CODE_EXTERNAL_ID": true
+        }
+    },
+    "magelion_aisentinel_alert_subject": {
+        "column": {
+            "subject_id": true,
+            "alert_id": true,
+            "type": true,
+            "value": true,
+            "first_seen_state": true,
+            "first_event_id": true,
+            "created_at": true,
+            "severity": true,
+            "notified": true,
+            "ai_verdict": true,
+            "ai_confidence": true,
+            "ai_recommended_action": true,
+            "autoblock_status": true,
+            "autoblock_reason": true,
+            "autoblock_mitigation_id": true,
+            "autoblock_notified": true
+        },
+        "index": {
+            "MAGELION_AISENTINEL_ALERT_SUBJECT_TYPE_VALUE": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGELION_AISENTINEL_ALERT_SUBJECT_ALERT_ID_TYPE_VALUE": true,
+            "FK_76256B9D4A5D1496ECDBE70020C0DEB1": true,
+            "FK_D1BE7B19765B7E7D479A3129F7C0BCD9": true
+        }
+    },
+    "magelion_aisentinel_event": {
+        "column": {
+            "event_id": true,
+            "source_code": true,
+            "dedupe_key": true,
+            "status": true,
+            "outcome": true,
+            "alert_id": true,
+            "remote_ip": true,
+            "user_agent": true,
+            "payload": true,
+            "payload_size": true,
+            "delivery_count": true,
+            "attempts": true,
+            "error_message": true,
+            "received_at": true,
+            "last_received_at": true,
+            "locked_at": true,
+            "processed_at": true
+        },
+        "index": {
+            "MAGELION_AISENTINEL_EVENT_STATUS_RECEIVED_AT": true,
+            "MAGELION_AISENTINEL_EVENT_RECEIVED_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGELION_AISENTINEL_EVENT_DEDUPE_KEY": true,
+            "FK_071702EE6738CF281D5D9D12DFB0D6F5": true,
+            "FK_8D3DDAC544303AB814A3C2A5C9ECB87B": true
+        }
+    },
+    "magelion_aisentinel_audit": {
+        "column": {
+            "audit_id": true,
+            "actor": true,
+            "action": true,
+            "entity_type": true,
+            "entity_id": true,
+            "message": true,
+            "data": true,
+            "created_at": true
+        },
+        "index": {
+            "MAGELION_AISENTINEL_AUDIT_CREATED_AT": true,
+            "MAGELION_AISENTINEL_AUDIT_ENTITY_TYPE_ENTITY_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "magelion_aisentinel_ai_analysis": {
+        "column": {
+            "analysis_id": true,
+            "alert_id": true,
+            "status": true,
+            "shadow": true,
+            "provider": true,
+            "model": true,
+            "prompt_version": true,
+            "input_hash": true,
+            "verdict": true,
+            "confidence": true,
+            "result": true,
+            "raw_output": true,
+            "error_message": true,
+            "input_tokens": true,
+            "output_tokens": true,
+            "latency_ms": true,
+            "created_at": true,
+            "is_comparison": true
+        },
+        "index": {
+            "MAGELION_AISENTINEL_AI_ANALYSIS_ALERT_ID_CREATED_AT": true,
+            "MAGELION_AISENTINEL_AI_ANALYSIS_CREATED_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_8202D6246CF5FCBB461B22F87E3050AE": true,
+            "FK_F9D702728E5FE3BDBD44BAB6D86F842B": true
+        }
+    },
+    "magelion_aisentinel_mitigation": {
+        "column": {
+            "mitigation_id": true,
+            "alert_id": true,
+            "target": true,
+            "value": true,
+            "active_key": true,
+            "status": true,
+            "origin": true,
+            "actor": true,
+            "reason": true,
+            "acl_name": true,
+            "acl_id": true,
+            "entry_id": true,
+            "repeat_count": true,
+            "expires_at": true,
+            "revoked_at": true,
+            "revoked_by": true,
+            "error_message": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "index": {
+            "MAGELION_AISENTINEL_MITIGATION_STATUS_EXPIRES_AT": true,
+            "MAGELION_AISENTINEL_MITIGATION_VALUE": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGELION_AISENTINEL_MITIGATION_ACTIVE_KEY": true,
+            "FK_483CDE86C280DAFC6B60038502FBFB84": true,
+            "FK_D2158BE164201B0E2DE0263896714A27": true
+        }
+    }
+}

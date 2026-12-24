@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
+    <menu>
+        <add id="MageLion_AiSentinel::menu"
+             title="AI Sentinel"
+             translate="title"
+             module="MageLion_AiSentinel"
+             sortOrder="110"
+             parent="MageLion::magelion_main"
+             resource="MageLion_AiSentinel::aisentinel"/>
+        <add id="MageLion_AiSentinel::alerts"
+             title="Alerts"
+             translate="title"
+             module="MageLion_AiSentinel"
+             sortOrder="10"
+             parent="MageLion_AiSentinel::menu"
+             action="magelion_aisentinel/alert/index"
+             resource="MageLion_AiSentinel::alerts"/>
+        <add id="MageLion_AiSentinel::events"
+             title="Received Events"
+             translate="title"
+             module="MageLion_AiSentinel"
+             sortOrder="20"
+             parent="MageLion_AiSentinel::menu"
+             action="magelion_aisentinel/event/index"
+             resource="MageLion_AiSentinel::events"/>
+        <add id="MageLion_AiSentinel::audit"
+             title="Audit Log"
+             translate="title"
+             module="MageLion_AiSentinel"
+             sortOrder="30"
+             parent="MageLion_AiSentinel::menu"
+             action="magelion_aisentinel/audit/index"
+             resource="MageLion_AiSentinel::audit"/>
+        <add id="MageLion_AiSentinel::blocks"
+             title="Edge Blocks"
+             translate="title"
+             module="MageLion_AiSentinel"
+             sortOrder="35"
+             parent="MageLion_AiSentinel::menu"
+             action="magelion_aisentinel/block/index"
+             resource="MageLion_AiSentinel::blocks"/>
+        <add id="MageLion_AiSentinel::settings"
+             title="Settings"
+             translate="title"
+             module="MageLion_AiSentinel"
+             sortOrder="40"
+             parent="MageLion_AiSentinel::menu"
+             action="adminhtml/system_config/edit/section/magelion_aisentinel"
+             resource="MageLion_AiSentinel::config"/>
+    </menu>
+</config>

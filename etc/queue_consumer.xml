@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework-message-queue:etc/consumer.xsd">
+    <consumer name="magelion.aisentinel.event.process"
+              queue="magelion.aisentinel.event.process"
+              connection="db"
+              consumerInstance="Magento\Framework\MessageQueue\Consumer"
+              handler="MageLion\AiSentinel\Model\Queue\EventConsumer::process"
+              onlySpawnWhenMessageAvailable="1"
+              maxMessages="100"/>
+</config>

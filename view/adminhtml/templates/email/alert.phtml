@@ -1,0 +1,191 @@
+<?php
+/**
+ * Copyright (c) 2026-present Rubén García Rodela
+ * Licensed under the Open Software License version 3.0
+ * SPDX-License-Identifier: OSL-3.0
+ */
+
+/**
+ * Alert email body. Titles, subjects, URLs and user agents come from the monitored traffic: every
+ * value is escaped and nothing from it is ever rendered as a link.
+ *
+ * @var \MageLion\AiSentinel\Block\Email\Notification $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$notification = $block->getNotification();
+$presenter = $block->getPresenter();
+$alert = (array)$notification->getData('alert');
+$subjects = $presenter->decorateSubjects((array)$notification->getData('subjects'));
+$findings = $presenter->getFindings($alert);
+$severityCode = $presenter->getSeverityCode($alert['severity'] ?? null);
+$cell = 'padding:4px 8px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top;';
+?>
+<h2 style="margin:0 0 8px;"><?= $escaper->escapeHtml($notification->getData('headline')) ?></h2>
+<p style="margin:0 0 16px;">
+    <strong style="color:<?= $escaper->escapeHtmlAttr($block->getSeverityColor($severityCode)) ?>;">
+        <?= $escaper->escapeHtml(__('Severity: %1', $presenter->getSeverityLabel($alert['severity'] ?? null))) ?>
+    </strong>
+</p>
+<?php $autoBlock = (array)$notification->getData('autoblock'); ?>
+<?php foreach ($autoBlock as $decision): ?>
+    <?php if ($decision['status'] === 'blocked'): ?>
+        <p style="margin:0 0 12px;padding:8px;background:#fde8e8;border-left:4px solid #b30000;">
+            <strong><?= $escaper->escapeHtml(__('Attack detected and blocked automatically in Fastly:')) ?></strong>
+            <span style="font-family:monospace;"><?= $escaper->escapeHtml($decision['subject']) ?></span>.
+            <?= $escaper->escapeHtml($decision['reason']) ?>
+            <?= $escaper->escapeHtml(__('If it is a mistake, unblock it from the alert in the admin.')) ?>
+        </p>
+    <?php endif; ?>
+<?php endforeach; ?>
+<?php if ($notification->getData('kind') === \MageLion\AiSentinel\Model\Notification\NotificationKind::CLOSED_WITHOUT_OPEN): ?>
+    <p style="margin:0 0 16px;padding:8px;background:#fff4e5;">
+        <?= $escaper->escapeHtml(__('The source only sent the closing notification of this alert, so nobody was told when it opened. It is notified now as if it were a new alert; no action is ever taken on a closed alert.')) ?>
+    </p>
+<?php endif; ?>
+
+<table style="border-collapse:collapse;margin-bottom:16px;">
+    <tr><th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Alert')) ?></th><td style="<?= /* @noEscape */ $cell ?>">#<?= (int)$alert['alert_id'] ?> · <?= $escaper->escapeHtml($alert['title'] ?? $alert['external_id']) ?></td></tr>
+    <tr><th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('State')) ?></th><td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($alert['state'] === 'closed' ? __('Closed') : __('Ongoing')) ?></td></tr>
+    <tr><th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Condition')) ?></th><td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($alert['condition_name'] ?? '-') ?></td></tr>
+    <tr><th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Base Level')) ?></th><td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($presenter->getBaseDescription($alert)) ?></td></tr>
+    <tr><th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Opened At')) ?></th><td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($presenter->formatDate($alert['opened_at'])) ?></td></tr>
+    <tr><th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Closed At')) ?></th><td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($presenter->formatDate($alert['closed_at'])) ?></td></tr>
+</table>
+
+<?php if ($subjects): ?>
+    <h3 style="margin:0 0 8px;"><?= $escaper->escapeHtml(__('Subjects')) ?></h3>
+    <table style="border-collapse:collapse;margin-bottom:16px;">
+        <tr>
+            <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Level')) ?></th>
+            <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Type')) ?></th>
+            <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Value')) ?></th>
+            <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('First Reported In')) ?></th>
+        </tr>
+        <?php foreach ($subjects as $subject): ?>
+            <tr>
+                <td style="<?= /* @noEscape */ $cell ?>color:<?= $escaper->escapeHtmlAttr($block->getSeverityColor($subject['severity_code'])) ?>;"><?= $escaper->escapeHtml($subject['severity_label']) ?></td>
+                <td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($subject['type']) ?></td>
+                <td style="<?= /* @noEscape */ $cell ?>font-family:monospace;"><?= $escaper->escapeHtml($subject['value']) ?></td>
+                <td style="<?= /* @noEscape */ $cell ?>">
+                    <?= $escaper->escapeHtml($subject['first_seen_state'] === 'closed' ? __('Closing notification') : __('Opening notification')) ?>
+                    <?php if ((int)$subject['notified'] === 0 && $alert['notified_level'] !== null): ?>
+                        · <strong><?= $escaper->escapeHtml(__('new')) ?></strong>
+                    <?php endif; ?>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+    </table>
+<?php endif; ?>
+
+<h3 style="margin:0 0 8px;"><?= $escaper->escapeHtml(__('Findings')) ?></h3>
+<?php if ($findings): ?>
+    <table style="border-collapse:collapse;margin-bottom:16px;">
+        <tr>
+            <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Level')) ?></th>
+            <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Rule')) ?></th>
+            <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Applies To')) ?></th>
+            <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Requests')) ?></th>
+            <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Examples')) ?></th>
+        </tr>
+        <?php foreach ($findings as $finding): ?>
+            <tr>
+                <td style="<?= /* @noEscape */ $cell ?>color:<?= $escaper->escapeHtmlAttr($block->getSeverityColor($finding['level_code'])) ?>;"><?= $escaper->escapeHtml($finding['level_label']) ?></td>
+                <td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($finding['rule']) ?></td>
+                <td style="<?= /* @noEscape */ $cell ?>font-family:monospace;"><?= $escaper->escapeHtml($finding['target']) ?></td>
+                <td style="<?= /* @noEscape */ $cell ?>"><?= (int)$finding['count'] ?></td>
+                <td style="<?= /* @noEscape */ $cell ?>font-family:monospace;"><?= /* @noEscape */ implode('<br>', array_map([$escaper, 'escapeHtml'], $finding['examples'])) ?></td>
+            </tr>
+        <?php endforeach; ?>
+    </table>
+<?php else: ?>
+    <p style="margin:0 0 16px;"><?= $escaper->escapeHtml(__('No rule matched: the level comes from the source priority or the condition.')) ?></p>
+<?php endif; ?>
+
+<?php if ($autoBlock): ?>
+    <h3 style="margin:0 0 8px;"><?= $escaper->escapeHtml(__('Automatic blocking')) ?></h3>
+    <table style="border-collapse:collapse;margin-bottom:16px;">
+        <?php foreach ($autoBlock as $decision): ?>
+            <tr>
+                <td style="<?= /* @noEscape */ $cell ?>font-family:monospace;"><?= $escaper->escapeHtml($decision['subject']) ?></td>
+                <td style="<?= /* @noEscape */ $cell ?>"><strong><?= $escaper->escapeHtml(\MageLion\AiSentinel\Model\AutoBlock\AutoBlockStatus::getLabel($decision['status'])) ?></strong></td>
+                <td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($decision['reason']) ?></td>
+            </tr>
+        <?php endforeach; ?>
+    </table>
+<?php endif; ?>
+
+<?php $ai = $notification->getData('ai'); ?>
+<?php if (is_array($ai)): ?>
+    <h3 style="margin:0 0 8px;"><?= $escaper->escapeHtml(__('AI analysis')) ?></h3>
+    <?php if (empty($ai['available'])): ?>
+        <p style="margin:0 0 16px;"><?= $escaper->escapeHtml(__('Not available: %1', $ai['reason'] ?? '-')) ?></p>
+    <?php else: ?>
+        <p style="margin:0 0 8px;">
+            <strong><?= $escaper->escapeHtml($ai['verdict_label']) ?></strong>
+            (<?= $escaper->escapeHtml(number_format((float)$ai['confidence'], 2)) ?>) &middot;
+            <?= $escaper->escapeHtml($ai['model'] ?? '') ?>
+        </p>
+        <?php if ($ai['summary'] !== ''): ?>
+            <p style="margin:0 0 8px;"><?= $escaper->escapeHtml($ai['summary']) ?></p>
+        <?php endif; ?>
+        <table style="border-collapse:collapse;margin-bottom:8px;">
+            <tr>
+                <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Alert Subject')) ?></th>
+                <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Verdict')) ?></th>
+                <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Recommended Action')) ?></th>
+                <th style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml(__('Reasons')) ?></th>
+            </tr>
+            <?php foreach ($ai['subjects'] as $subject): ?>
+                <tr>
+                    <td style="<?= /* @noEscape */ $cell ?>font-family:monospace;"><?= $escaper->escapeHtml($subject['subject']) ?></td>
+                    <td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($subject['verdict_label']) ?> (<?= $escaper->escapeHtml(number_format((float)($subject['confidence'] ?? 0), 2)) ?>)</td>
+                    <td style="<?= /* @noEscape */ $cell ?>"><?= $escaper->escapeHtml($subject['action_label']) ?></td>
+                    <td style="<?= /* @noEscape */ $cell ?>"><?= /* @noEscape */ implode('<br>', array_map([$escaper, 'escapeHtml'], (array)($subject['reasons'] ?? []))) ?></td>
+                </tr>
+            <?php endforeach; ?>
+        </table>
+        <p style="margin:0 0 16px;color:#666;font-size:12px;">
+            <?= $escaper->escapeHtml($notification->getData('autoblock_enabled')
+                ? __('The AI verdict is used only by the automatic blocking of critical attacks (see above); its other recommendations have not been applied.')
+                : __('The AI verdict and recommendations are informative; they have not been applied.')) ?>
+        </p>
+    <?php endif; ?>
+<?php endif; ?>
+
+<?php $mitigation = (array)$notification->getData('mitigation'); ?>
+<?php if (!empty($mitigation['items'])): ?>
+    <h3 style="margin:0 0 8px;"><?= $escaper->escapeHtml(__('How to mitigate it (%1)', $mitigation['platform'])) ?></h3>
+    <?php foreach ($mitigation['items'] as $item): ?>
+        <div style="border:1px solid #ddd;padding:8px;margin-bottom:8px;">
+            <p style="margin:0 0 4px;">
+                <span style="font-family:monospace;"><?= $escaper->escapeHtml($item['subject']) ?></span> &rarr;
+                <strong><?= $escaper->escapeHtml($item['type_label']) ?></strong>
+                (<?= $escaper->escapeHtml($item['source'] === 'ai' ? __('suggested by the AI') : __('suggested by the rules')) ?>)
+            </p>
+            <?php if (!empty($item['note'])): ?>
+                <p style="margin:0 0 4px;"><?= $escaper->escapeHtml($item['note']) ?></p>
+            <?php endif; ?>
+            <?php foreach (['prerequisites', 'steps'] as $part): ?>
+                <?php foreach ((array)($item['guide'][$part] ?? []) as $step): ?>
+                    <p style="margin:4px 0;"><em><?= $escaper->escapeHtml($step['title']) ?>:</em> <?= $escaper->escapeHtml($step['text']) ?></p>
+                    <?php if ($step['code'] !== null): ?>
+                        <pre style="background:#f5f5f5;padding:6px;margin:0 0 4px;white-space:pre-wrap;font-size:12px;"><?= $escaper->escapeHtml($step['code']) ?></pre>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+            <?php endforeach; ?>
+            <?php foreach ((array)($item['guide']['notes'] ?? []) as $note): ?>
+                <p style="margin:4px 0;color:#666;font-size:12px;"><?= $escaper->escapeHtml($note) ?></p>
+            <?php endforeach; ?>
+        </div>
+    <?php endforeach; ?>
+    <p style="margin:0 0 16px;color:#666;font-size:12px;"><?= $escaper->escapeHtml(__('How to undo each step, and the guide for every subject, are in the alert in the admin.')) ?></p>
+<?php endif; ?>
+
+<p style="margin:16px 0;">
+    <a href="<?= $escaper->escapeUrl((string)$notification->getData('admin_url')) ?>"><?= $escaper->escapeHtml(__('Open the alert in the admin')) ?></a>
+</p>
+<?php if (!array_filter($autoBlock, static fn(array $decision): bool => $decision['status'] === 'blocked')): ?>
+    <p style="margin:0;color:#666;font-size:12px;">
+        <?= $escaper->escapeHtml(__('No automatic action has been taken: review the alert and act manually if needed.')) ?>
+    </p>
+<?php endif; ?>

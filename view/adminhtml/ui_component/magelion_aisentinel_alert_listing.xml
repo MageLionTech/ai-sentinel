@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<listing xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_configuration.xsd">
+    <argument name="data" xsi:type="array">
+        <item name="js_config" xsi:type="array">
+            <item name="provider" xsi:type="string">magelion_aisentinel_alert_listing.magelion_aisentinel_alert_listing_data_source</item>
+        </item>
+    </argument>
+    <settings>
+        <spinner>magelion_aisentinel_alert_columns</spinner>
+        <deps>
+            <dep>magelion_aisentinel_alert_listing.magelion_aisentinel_alert_listing_data_source</dep>
+        </deps>
+    </settings>
+    <dataSource name="magelion_aisentinel_alert_listing_data_source" component="Magento_Ui/js/grid/provider">
+        <settings>
+            <storageConfig>
+                <param name="indexField" xsi:type="string">alert_id</param>
+            </storageConfig>
+            <updateUrl path="mui/index/render"/>
+        </settings>
+        <aclResource>MageLion_AiSentinel::alerts</aclResource>
+        <dataProvider class="Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider" name="magelion_aisentinel_alert_listing_data_source">
+            <settings>
+                <requestFieldName>id</requestFieldName>
+                <primaryFieldName>alert_id</primaryFieldName>
+            </settings>
+        </dataProvider>
+    </dataSource>
+    <listingToolbar name="listing_top">
+        <settings>
+            <sticky>true</sticky>
+        </settings>
+        <bookmark name="bookmarks"/>
+        <columnsControls name="columns_controls"/>
+        <filters name="listing_filters"/>
+        <paging name="listing_paging"/>
+    </listingToolbar>
+    <columns name="magelion_aisentinel_alert_columns">
+        <column name="alert_id">
+            <settings>
+                <filter>textRange</filter>
+                <label translate="true">ID</label>
+                <sorting>desc</sorting>
+            </settings>
+        </column>
+        <column name="source_code" component="Magento_Ui/js/grid/columns/select">
+            <settings>
+                <filter>select</filter>
+                <options class="MageLion\AiSentinel\Ui\Component\Listing\Column\SourceOptions"/>
+                <dataType>select</dataType>
+                <label translate="true">Source</label>
+            </settings>
+        </column>
+        <column name="severity" component="Magento_Ui/js/grid/columns/select">
+            <settings>
+                <filter>select</filter>
+                <options class="MageLion\AiSentinel\Model\Config\Source\Severity"/>
+                <dataType>select</dataType>
+                <label translate="true">Severity</label>
+            </settings>
+        </column>
+        <column name="ai_verdict" component="Magento_Ui/js/grid/columns/select">
+            <settings>
+                <filter>select</filter>
+                <options class="MageLion\AiSentinel\Model\Config\Source\AiVerdict"/>
+                <dataType>select</dataType>
+                <label translate="true">AI Verdict</label>
+            </settings>
+        </column>
+        <column name="state" component="Magento_Ui/js/grid/columns/select">
+            <settings>
+                <filter>select</filter>
+                <options class="MageLion\AiSentinel\Ui\Component\Listing\Column\AlertStateOptions"/>
+                <dataType>select</dataType>
+                <label translate="true">State</label>
+            </settings>
+        </column>
+        <column name="condition_name">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Condition</label>
+            </settings>
+        </column>
+        <column name="source_priority">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Priority</label>
+            </settings>
+        </column>
+        <column name="subjects_summary">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Subjects</label>
+            </settings>
+        </column>
+        <column name="closed_without_open" component="Magento_Ui/js/grid/columns/select">
+            <settings>
+                <filter>select</filter>
+                <options class="Magento\Config\Model\Config\Source\Yesno"/>
+                <dataType>select</dataType>
+                <label translate="true">Closed Without Opening</label>
+            </settings>
+        </column>
+        <column name="external_id">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">External ID</label>
+            </settings>
+        </column>
+        <column name="opened_at" class="Magento\Ui\Component\Listing\Columns\Date" component="Magento_Ui/js/grid/columns/date">
+            <settings>
+                <filter>dateRange</filter>
+                <dataType>date</dataType>
+                <label translate="true">Opened At</label>
+            </settings>
+        </column>
+        <column name="closed_at" class="Magento\Ui\Component\Listing\Columns\Date" component="Magento_Ui/js/grid/columns/date">
+            <settings>
+                <filter>dateRange</filter>
+                <dataType>date</dataType>
+                <label translate="true">Closed At</label>
+            </settings>
+        </column>
+        <column name="updated_at" class="Magento\Ui\Component\Listing\Columns\Date" component="Magento_Ui/js/grid/columns/date">
+            <settings>
+                <filter>dateRange</filter>
+                <dataType>date</dataType>
+                <label translate="true">Updated At</label>
+            </settings>
+        </column>
+        <actionsColumn name="actions" class="MageLion\AiSentinel\Ui\Component\Listing\Column\AlertLinkActions">
+            <settings>
+                <indexField>alert_id</indexField>
+                <label translate="true">Actions</label>
+            </settings>
+        </actionsColumn>
+    </columns>
+</listing>

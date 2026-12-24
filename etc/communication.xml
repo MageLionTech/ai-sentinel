@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Communication/etc/communication.xsd">
+    <!-- The message is only the stored event id: the payload itself never travels through the queue. -->
+    <topic name="magelion.aisentinel.event.process" request="string">
+        <handler name="magelion.aisentinel.event.process.handler"
+                 type="MageLion\AiSentinel\Model\Queue\EventConsumer"
+                 method="process"/>
+    </topic>
+</config>

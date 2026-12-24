@@ -1,0 +1,434 @@
+<?php
+/**
+ * Copyright (c) 2026-present Rubén García Rodela
+ * Licensed under the Open Software License version 3.0
+ * SPDX-License-Identifier: OSL-3.0
+ */
+
+/**
+ * Alert detail page. Every value comes from an external source: all output is escaped.
+ *
+ * @var \Magento\Backend\Block\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \MageLion\AiSentinel\ViewModel\AlertDetails $viewModel
+ */
+$viewModel = $block->getData('view_model');
+$alert = $viewModel->getAlert();
+$presenter = $viewModel->getPresenter();
+?>
+<div class="aisentinel-alert">
+    <p><a href="<?= $escaper->escapeUrl($viewModel->getBackUrl()) ?>">&larr; <?= $escaper->escapeHtml(__('Back to alerts')) ?></a></p>
+<?php if ($alert === null): ?>
+    <div class="message message-error"><?= $escaper->escapeHtml(__('This alert no longer exists.')) ?></div>
+<?php else: ?>
+    <section class="admin__page-section">
+        <div class="admin__page-section-title"><span class="title"><?= $escaper->escapeHtml(__('Alert')) ?></span></div>
+        <table class="admin__table-secondary">
+            <tbody>
+            <tr><th><?= $escaper->escapeHtml(__('Severity')) ?></th><td><strong><?= $escaper->escapeHtml($presenter->getSeverityLabel($alert['severity'])) ?></strong></td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('AI Verdict')) ?></th><td>
+                <?= $escaper->escapeHtml($viewModel->getAiVerdictLabel($alert['ai_verdict'])) ?>
+                <?php if ($alert['ai_confidence'] !== null): ?>(<?= $escaper->escapeHtml(number_format((float)$alert['ai_confidence'], 2)) ?>)<?php endif; ?>
+            </td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('Base Level')) ?></th><td><?= $escaper->escapeHtml($presenter->getBaseDescription($alert)) ?></td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('Notification')) ?></th><td>
+                <?php foreach ($viewModel->getNotificationStatus() as $line): ?>
+                    <div><?= $escaper->escapeHtml($line) ?></div>
+                <?php endforeach; ?>
+            </td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('Title')) ?></th><td><?= $escaper->escapeHtml($alert['title'] ?? '-') ?></td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('Source')) ?></th><td><?= $escaper->escapeHtml($alert['source_code']) ?> / <?= $escaper->escapeHtml($alert['external_id']) ?></td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('State')) ?></th><td>
+                <?= $escaper->escapeHtml($alert['state'] === 'closed' ? __('Closed') : __('Ongoing')) ?>
+                <?php if ((int)$alert['closed_without_open'] === 1): ?>
+                    <strong>(<?= $escaper->escapeHtml(__('received already closed, the opening never arrived')) ?>)</strong>
+                <?php endif; ?>
+            </td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('Condition')) ?></th><td><?= $escaper->escapeHtml(($alert['condition_name'] ?? '-') . ($alert['condition_ref'] ? ' (#' . $alert['condition_ref'] . ')' : '')) ?></td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('Source Priority')) ?></th><td><?= $escaper->escapeHtml($alert['source_priority'] ?? '-') ?></td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('Opened At')) ?></th><td><?= $escaper->escapeHtml($viewModel->formatDate($alert['opened_at'])) ?></td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('Closed At')) ?></th><td><?= $escaper->escapeHtml($viewModel->formatDate($alert['closed_at'])) ?></td></tr>
+            <tr><th><?= $escaper->escapeHtml(__('Link In The Source')) ?></th><td>
+                <?php if ($viewModel->isLinkable($alert['source_url'])): ?>
+                    <a href="<?= $escaper->escapeUrl($alert['source_url']) ?>" target="_blank" rel="noopener noreferrer"><?= $escaper->escapeHtml(__('Open')) ?></a>
+                <?php else: ?>-<?php endif; ?>
+            </td></tr>
+            </tbody>
+        </table>
+    </section>
+
+    <section class="admin__page-section">
+        <div class="admin__page-section-title"><span class="title"><?= $escaper->escapeHtml(__('Subjects')) ?></span></div>
+        <table class="data-grid">
+            <thead><tr>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Level')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Type')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Value')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('First Reported In')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Automatic blocking')) ?></th>
+            </tr></thead>
+            <tbody>
+            <?php foreach ($viewModel->getSubjects() as $subject): ?>
+                <tr>
+                    <td><?= $escaper->escapeHtml($subject['severity_label']) ?></td>
+                    <td><?= $escaper->escapeHtml($subject['type']) ?></td>
+                    <td><code><?= $escaper->escapeHtml($subject['value']) ?></code></td>
+                    <td><?= $escaper->escapeHtml(__('%1 notification (event #%2)', $subject['first_seen_state'], $subject['first_event_id'])) ?></td>
+                    <td>
+                        <?php if (!empty($subject['autoblock_status'])): ?>
+                            <strong><?= $escaper->escapeHtml(\MageLion\AiSentinel\Model\AutoBlock\AutoBlockStatus::getLabel($subject['autoblock_status'])) ?></strong><br>
+                            <?= $escaper->escapeHtml($subject['autoblock_reason']) ?>
+                        <?php else: ?>-<?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </section>
+
+    <?php $autoRules = $viewModel->getAutoBlockRules(); ?>
+    <?php if ($autoRules): ?>
+    <section class="admin__page-section">
+        <div class="admin__page-section-title"><span class="title"><?= $escaper->escapeHtml(__('Automatic blocking of rules')) ?></span></div>
+        <table class="data-grid">
+            <thead><tr>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Rule')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Automatic blocking')) ?></th>
+                <th class="data-grid-th"><?= $escaper->escapeHtml(__('Reason')) ?></th>
+            </tr></thead>
+            <tbody>
+            <?php foreach ($autoRules as $rule): ?>
+                <tr>
+                    <td><code><?= $escaper->escapeHtml($rule['key'] ?? '') ?></code></td>
+                    <td><?= $escaper->escapeHtml(\MageLion\AiSentinel\Model\AutoBlock\AutoBlockStatus::getLabel($rule['status'] ?? null)) ?></td>
+                    <td><?= $escaper->escapeHtml($rule['reason'] ?? '') ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </section>
+    <?php endif; ?>
+
+    <section class="admin__page-section">
+        <div class="admin__page-section-title"><span class="title"><?= $escaper->escapeHtml(__('Findings')) ?></span></div>
+        <?php $findings = $presenter->getFindings($alert); ?>
+        <?php if ($findings): ?>
+            <table class="data-grid">
+                <thead><tr>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Level')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Rule')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Applies To')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Requests')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Examples')) ?></th>
+                </tr></thead>
+                <tbody>
+                <?php foreach ($findings as $finding): ?>
+                    <tr>
+                        <td><?= $escaper->escapeHtml($finding['level_label']) ?></td>
+                        <td><?= $escaper->escapeHtml($finding['rule']) ?></td>
+                        <td><code><?= $escaper->escapeHtml($finding['target']) ?></code></td>
+                        <td><?= (int)$finding['count'] ?></td>
+                        <td><?php foreach ($finding['examples'] as $example): ?><div><code><?= $escaper->escapeHtml($example) ?></code></div><?php endforeach; ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php else: ?>
+            <p><?= $escaper->escapeHtml($alert['analyzed_at'] === null ? __('Not analysed yet.') : __('No rule matched: the level comes from the source priority or the condition.')) ?></p>
+        <?php endif; ?>
+    </section>
+
+    <?php $mitigation = $viewModel->getMitigation(); ?>
+    <?php if ($mitigation['items']): ?>
+    <section class="admin__page-section">
+        <div class="admin__page-section-title"><span class="title"><?= $escaper->escapeHtml(__('How To Mitigate It')) ?></span></div>
+        <p><?= $escaper->escapeHtml(__('Instructions for %1. Nothing has been applied: review them and apply them manually if you agree.', $mitigation['platform'])) ?></p>
+        <?php foreach ($mitigation['items'] as $item): ?>
+            <div style="border: 1px solid #ccc; padding: 1rem; margin-bottom: 1rem;">
+                <p style="margin-bottom: .5rem;">
+                    <code><?= $escaper->escapeHtml($item['subject']) ?></code> &rarr;
+                    <strong><?= $escaper->escapeHtml($item['type_label']) ?></strong>
+                    (<?= $escaper->escapeHtml($item['source'] === 'ai' ? __('suggested by the AI') : __('suggested by the rules')) ?>)
+                </p>
+                <?php if (!empty($item['note'])): ?>
+                    <p style="margin-bottom: .5rem;"><?= $escaper->escapeHtml($item['note']) ?></p>
+                <?php endif; ?>
+                <?php if ($item['guide'] !== null): ?>
+                    <?php foreach (['prerequisites' => __('Before you start'), 'steps' => __('Steps'), 'undo' => __('How to undo it')] as $part => $partLabel): ?>
+                        <?php if (!empty($item['guide'][$part])): ?>
+                            <p style="margin: .75rem 0 .25rem;"><strong><?= $escaper->escapeHtml($partLabel) ?></strong></p>
+                            <?php foreach ($item['guide'][$part] as $step): ?>
+                                <p style="margin-bottom: .25rem;"><em><?= $escaper->escapeHtml($step['title']) ?>:</em> <?= $escaper->escapeHtml($step['text']) ?></p>
+                                <?php if ($step['code'] !== null): ?>
+                                    <pre style="background: #f5f5f5; padding: .5rem; white-space: pre-wrap;"><?= $escaper->escapeHtml($step['code']) ?></pre>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                    <?php foreach ($item['guide']['notes'] as $note): ?>
+                        <p style="margin-bottom: .25rem; color: #666;"><?= $escaper->escapeHtml($note) ?></p>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+                <?php $panel = $viewModel->getBlockPanel($item); ?>
+                <?php if ($panel !== null): ?>
+                    <div style="border-top: 1px dashed #ccc; margin-top: .75rem; padding-top: .75rem;">
+                        <p style="margin-bottom: .5rem;"><strong><?= $escaper->escapeHtml(__('Block in Fastly now')) ?></strong></p>
+                        <?php if ($panel['active']): ?>
+                            <p>
+                                <?= $escaper->escapeHtml(__('%1 is blocked until %2 (block #%3, by %4).', $panel['active']['value'], $viewModel->formatDate($panel['active']['expires_at']), $panel['active']['mitigation_id'], $panel['active']['actor'])) ?>
+                            </p>
+                            <?php if ($panel['allowed'] && $panel['active']['status'] === 'active'): ?>
+                                <form method="post" action="<?= $escaper->escapeUrl($panel['revoke_url']) ?>" onsubmit="return confirm('<?= $escaper->escapeJs(__('Remove this block from Fastly?')) ?>');">
+                                    <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
+                                    <input type="hidden" name="id" value="<?= (int)$panel['active']['mitigation_id'] ?>"/>
+                                    <input type="hidden" name="alert_id" value="<?= (int)$panel['alert_id'] ?>"/>
+                                    <button type="submit" class="action-secondary"><?= $escaper->escapeHtml(__('Unblock')) ?></button>
+                                </form>
+                            <?php endif; ?>
+                        <?php elseif ($panel['refused'] !== null): ?>
+                            <p><?= $escaper->escapeHtml($panel['refused']) ?></p>
+                        <?php elseif (!$panel['allowed']): ?>
+                            <p><?= $escaper->escapeHtml(__('Your admin role is not allowed to block addresses.')) ?></p>
+                        <?php elseif (!$panel['ready']): ?>
+                            <p>
+                                <?= $escaper->escapeHtml($panel['preflight'] === null
+                                    ? __('Fastly has not been checked recently.')
+                                    : __('Fastly is not ready to block (checked %1):', $viewModel->formatDate($panel['preflight']['checked_at']))) ?>
+                            </p>
+                            <?php foreach ((array)($panel['preflight']['checks'] ?? []) as $check): ?>
+                                <?php if (!$check['ok'] && ($check['scope'] ?? 'common') !== 'rules'): ?><p style="color: #b30000;">&times; <?= $escaper->escapeHtml($check['label'] . ': ' . $check['detail']) ?></p><?php endif; ?>
+                            <?php endforeach; ?>
+                            <p><a href="<?= $escaper->escapeUrl($panel['check_url']) ?>"><?= $escaper->escapeHtml(__('Check Fastly now')) ?></a></p>
+                        <?php else: ?>
+                            <form method="post" action="<?= $escaper->escapeUrl($panel['apply_url']) ?>" onsubmit="return confirm('<?= $escaper->escapeJs(__('Block this address in Fastly? It will not be able to reach any store until the block ends.')) ?>');">
+                                <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
+                                <input type="hidden" name="address" value="<?= $escaper->escapeHtmlAttr($panel['cidr']) ?>"/>
+                                <input type="hidden" name="alert_id" value="<?= (int)$panel['alert_id'] ?>"/>
+                                <label><?= $escaper->escapeHtml(__('Duration')) ?>
+                                    <select name="ttl" class="admin__control-select">
+                                        <?php foreach ($panel['ttl_options'] as $hours => $label): ?>
+                                            <option value="<?= (int)$hours ?>" <?= (int)$hours === (int)$panel['default_ttl'] ? 'selected' : '' ?>><?= $escaper->escapeHtml($label) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </label>
+                                <label style="margin-left: 1rem;"><?= $escaper->escapeHtml(__('Reason')) ?>
+                                    <input type="text" name="reason" class="admin__control-text" maxlength="500" style="width: 24rem;"/>
+                                </label>
+                                <?php if ($panel['recent_orders'] > 0): ?>
+                                    <p style="margin: .5rem 0; color: #b30000;">
+                                        <label>
+                                            <input type="checkbox" name="confirm" value="1"/>
+                                            <?= $escaper->escapeHtml(__('This address placed %1 order(s) in the last %2 days: it may be a customer. Block it anyway.', $panel['recent_orders'], $panel['recent_orders_days'])) ?>
+                                        </label>
+                                    </p>
+                                <?php endif; ?>
+                                <button type="submit" class="action-primary" style="margin-left: 1rem;"><?= $escaper->escapeHtml(__('Block %1', $panel['cidr'])) ?></button>
+                            </form>
+                            <p style="margin-top: .5rem; color: #666;">
+                                <?= $escaper->escapeHtml(__('Fastly checked %1. The block is re-checked when applied.', $viewModel->formatDate($panel['preflight']['checked_at']))) ?>
+                                <a href="<?= $escaper->escapeUrl($panel['check_url']) ?>"><?= $escaper->escapeHtml(__('Check again')) ?></a>
+                            </p>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+                <?php $rulePanel = $viewModel->getRulePanel($item); ?>
+                <?php if ($rulePanel !== null): ?>
+                    <div style="border-top: 1px dashed #ccc; margin-top: .75rem; padding-top: .75rem;">
+                        <p style="margin-bottom: .5rem;"><strong><?= $escaper->escapeHtml(__('Block by rule in Fastly (user agent, fingerprint, path)')) ?></strong></p>
+                        <p style="margin-bottom: .5rem; color: #666;"><?= $escaper->escapeHtml(__('Useful when the same client uses many addresses (e.g. an aggressive crawler): the rule blocks every request that matches it, from any address.')) ?></p>
+                        <?php if (!$rulePanel['allowed']): ?>
+                            <p><?= $escaper->escapeHtml(__('Your admin role is not allowed to block addresses.')) ?></p>
+                        <?php elseif (!$rulePanel['ready']): ?>
+                            <p>
+                                <?= $escaper->escapeHtml($rulePanel['preflight'] === null
+                                    ? __('Fastly has not been checked recently.')
+                                    : __('Fastly is not ready to block rules (checked %1):', $viewModel->formatDate($rulePanel['preflight']['checked_at']))) ?>
+                            </p>
+                            <?php foreach ((array)($rulePanel['preflight']['checks'] ?? []) as $check): ?>
+                                <?php if (!$check['ok'] && ($check['scope'] ?? 'common') !== 'ip'): ?><p style="color: #b30000;">&times; <?= $escaper->escapeHtml($check['label'] . ': ' . $check['detail']) ?></p><?php endif; ?>
+                            <?php endforeach; ?>
+                            <p><a href="<?= $escaper->escapeUrl($rulePanel['check_url']) ?>"><?= $escaper->escapeHtml(__('Check Fastly now')) ?></a></p>
+                        <?php else: ?>
+                            <?php foreach ($rulePanel['candidates'] as $candidate): ?>
+                                <div style="margin-bottom: .75rem;">
+                                    <p style="margin-bottom: .25rem;"><?= $escaper->escapeHtml($candidate['kind_label']) ?>: <code><?= $escaper->escapeHtml($candidate['key']) ?></code></p>
+                                    <?php if ($candidate['active']): ?>
+                                        <p><?= $escaper->escapeHtml(__('Blocked until %1 (block #%2, by %3).', $viewModel->formatDate($candidate['active']['expires_at']), $candidate['active']['mitigation_id'], $candidate['active']['actor'])) ?></p>
+                                        <?php if ($candidate['active']['status'] === 'active'): ?>
+                                            <form method="post" action="<?= $escaper->escapeUrl($rulePanel['revoke_url']) ?>" onsubmit="return confirm('<?= $escaper->escapeJs(__('Remove this block from Fastly?')) ?>');">
+                                                <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
+                                                <input type="hidden" name="id" value="<?= (int)$candidate['active']['mitigation_id'] ?>"/>
+                                                <input type="hidden" name="alert_id" value="<?= (int)$rulePanel['alert_id'] ?>"/>
+                                                <button type="submit" class="action-secondary"><?= $escaper->escapeHtml(__('Unblock')) ?></button>
+                                            </form>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <form method="post" action="<?= $escaper->escapeUrl($rulePanel['apply_url']) ?>" onsubmit="return confirm('<?= $escaper->escapeJs(__('Block every request matching this rule in Fastly, from any address, until the block ends?')) ?>');">
+                                            <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
+                                            <input type="hidden" name="rule_kind" value="<?= $escaper->escapeHtmlAttr($candidate['kind']) ?>"/>
+                                            <input type="hidden" name="rule_value" value="<?= $escaper->escapeHtmlAttr($candidate['value']) ?>"/>
+                                            <input type="hidden" name="alert_id" value="<?= (int)$rulePanel['alert_id'] ?>"/>
+                                            <select name="ttl" class="admin__control-select">
+                                                <?php foreach ($rulePanel['ttl_options'] as $hours => $label): ?>
+                                                    <option value="<?= (int)$hours ?>" <?= (int)$hours === (int)$rulePanel['default_ttl'] ? 'selected' : '' ?>><?= $escaper->escapeHtml($label) ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <input type="text" name="reason" class="admin__control-text" maxlength="500" style="width: 20rem;" placeholder="<?= $escaper->escapeHtmlAttr(__('Reason')) ?>"/>
+                                            <?php if ($candidate['warning'] !== null): ?>
+                                                <p style="margin: .25rem 0; color: #b30000;">
+                                                    <label><input type="checkbox" name="confirm" value="1"/> <?= $escaper->escapeHtml($candidate['warning']) ?> <?= $escaper->escapeHtml(__('Block it anyway.')) ?></label>
+                                                </p>
+                                            <?php endif; ?>
+                                            <button type="submit" class="action-primary"><?= $escaper->escapeHtml(__('Block rule')) ?></button>
+                                        </form>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+    </section>
+    <?php endif; ?>
+
+    <section class="admin__page-section">
+        <div class="admin__page-section-title"><span class="title"><?= $escaper->escapeHtml(__('AI Analysis')) ?></span></div>
+        <p><?= $escaper->escapeHtml(__('It never changes the level or the emails; the verdict is only used by the automatic blocking, if enabled. "Official" analyses use the configured model and the latest valid one is the alert verdict; "comparison" runs use other models (bin/magento magelion:aisentinel:ai-analyze --model=...) and never decide anything.')) ?></p>
+        <?php $aiAnalyses = $viewModel->getAiAnalyses(); ?>
+        <?php if (!$aiAnalyses): ?>
+            <p><?= $escaper->escapeHtml(__('Not analysed by the AI (disabled, below the minimum severity, or not yet).')) ?></p>
+        <?php else: ?>
+            <table class="data-grid" style="margin-bottom: 1.5rem;">
+                <thead><tr>
+                    <th class="data-grid-th">#</th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Date')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Type')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Model')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Status')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Verdict')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Tokens (in / out)')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Latency')) ?></th>
+                </tr></thead>
+                <tbody>
+                <?php foreach ($aiAnalyses as $analysis): ?>
+                    <tr>
+                        <td><?= (int)$analysis['analysis_id'] ?></td>
+                        <td><?= $escaper->escapeHtml($viewModel->formatDate($analysis['created_at'])) ?></td>
+                        <td><?= $escaper->escapeHtml($analysis['kind_label']) ?></td>
+                        <td><?= $escaper->escapeHtml(($analysis['provider'] ?? '-') . ' / ' . ($analysis['model'] ?? '-')) ?></td>
+                        <td><?= $escaper->escapeHtml($analysis['status']) ?></td>
+                        <td>
+                            <?= $escaper->escapeHtml($analysis['verdict'] === null ? '-' : $analysis['verdict_label']) ?>
+                            <?php if ($analysis['confidence'] !== null): ?>(<?= $escaper->escapeHtml(number_format((float)$analysis['confidence'], 2)) ?>)<?php endif; ?>
+                        </td>
+                        <td><?= (int)$analysis['input_tokens'] ?> / <?= (int)$analysis['output_tokens'] ?></td>
+                        <td><?= (int)$analysis['latency_ms'] ?> ms</td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+
+            <?php $answered = array_filter($aiAnalyses, static fn(array $analysis): bool => $analysis['status'] === 'ok'); ?>
+            <?php $matrix = $viewModel->getAiMatrix($answered); ?>
+            <?php if ($matrix && $answered): ?>
+                <h3><?= $escaper->escapeHtml(__('Verdict per subject and analysis')) ?></h3>
+                <table class="data-grid" style="margin-bottom: 1.5rem;">
+                    <thead><tr>
+                        <th class="data-grid-th"><?= $escaper->escapeHtml(__('Alert Subject')) ?></th>
+                        <?php foreach ($answered as $analysis): ?>
+                            <th class="data-grid-th">#<?= (int)$analysis['analysis_id'] ?> <?= $escaper->escapeHtml($analysis['model'] ?? '') ?></th>
+                        <?php endforeach; ?>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($matrix as $row): ?>
+                        <tr>
+                            <td><code><?= $escaper->escapeHtml($row['subject']) ?></code></td>
+                            <?php foreach ($answered as $analysis): ?>
+                                <?php $cell = $row['cells'][(int)$analysis['analysis_id']] ?? null; ?>
+                                <td>
+                                    <?php if ($cell): ?>
+                                        <strong><?= $escaper->escapeHtml($cell['verdict_label']) ?></strong>
+                                        (<?= $escaper->escapeHtml(number_format((float)($cell['confidence'] ?? 0), 2)) ?>)<br>
+                                        <?= $escaper->escapeHtml($viewModel->getAiActionLabel((string)($cell['recommended_action'] ?? ''))) ?>
+                                    <?php else: ?>-<?php endif; ?>
+                                </td>
+                            <?php endforeach; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php endif; ?>
+
+            <h3><?= $escaper->escapeHtml(__('Details of each analysis')) ?></h3>
+            <table class="data-grid">
+                <thead><tr>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Alert Subject')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Verdict')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Confidence')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Recommended Action')) ?></th>
+                    <th class="data-grid-th"><?= $escaper->escapeHtml(__('Reasons')) ?></th>
+                </tr></thead>
+                <tbody>
+                <?php foreach ($aiAnalyses as $analysis): ?>
+                    <tr>
+                        <td colspan="5" style="background: #f1f1f1;">
+                            <strong>
+                                #<?= (int)$analysis['analysis_id'] ?> &middot;
+                                <?= $escaper->escapeHtml($analysis['kind_label']) ?> &middot;
+                                <?= $escaper->escapeHtml($analysis['model'] ?? '-') ?> &middot;
+                                <?= $escaper->escapeHtml($analysis['status']) ?> &middot;
+                                <?= $escaper->escapeHtml($viewModel->formatDate($analysis['created_at'])) ?>
+                            </strong>
+                            <?php if ($analysis['summary'] !== ''): ?>
+                                <div><?= $escaper->escapeHtml(__('Summary')) ?>: <?= $escaper->escapeHtml($analysis['summary']) ?></div>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <?php if ($analysis['status'] === 'ok'): ?>
+                        <?php foreach ($analysis['subjects'] as $subject): ?>
+                            <tr>
+                                <td><code><?= $escaper->escapeHtml($subject['subject']) ?></code></td>
+                                <td><?= $escaper->escapeHtml($subject['verdict_label']) ?></td>
+                                <td><?= $escaper->escapeHtml(number_format((float)($subject['confidence'] ?? 0), 2)) ?></td>
+                                <td><?= $escaper->escapeHtml($viewModel->getAiActionLabel((string)($subject['recommended_action'] ?? ''))) ?> / <?= $escaper->escapeHtml($subject['scope'] ?? '-') ?></td>
+                                <td><?php foreach ((array)($subject['reasons'] ?? []) as $reason): ?><div><?= $escaper->escapeHtml($reason) ?></div><?php endforeach; ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                    <?php if (!empty($analysis['error_message'])): ?>
+                        <tr>
+                            <td colspan="5">
+                                <?= $escaper->escapeHtml(__('Problems')) ?>:
+                                <pre style="white-space: pre-wrap; margin: 0;"><?= $escaper->escapeHtml($analysis['error_message']) ?></pre>
+                            </td>
+                        </tr>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
+    </section>
+
+    <section class="admin__page-section">
+        <div class="admin__page-section-title"><span class="title"><?= $escaper->escapeHtml(__('Context')) ?></span></div>
+        <pre style="white-space: pre-wrap; max-height: 400px; overflow: auto;"><?= $escaper->escapeHtml($viewModel->prettyJson($alert['context'])) ?></pre>
+    </section>
+
+    <section class="admin__page-section">
+        <div class="admin__page-section-title"><span class="title"><?= $escaper->escapeHtml(__('Received Events')) ?></span></div>
+        <?php foreach ($viewModel->getEvents() as $event): ?>
+            <details style="margin-bottom: 1rem;">
+                <summary>
+                    #<?= (int)$event['event_id'] ?> &middot;
+                    <?= $escaper->escapeHtml($viewModel->formatDate($event['received_at'])) ?> &middot;
+                    <?= $escaper->escapeHtml($event['status'] . ($event['outcome'] ? ' / ' . $event['outcome'] : '')) ?> &middot;
+                    <?= $escaper->escapeHtml(__('deliveries: %1', $event['delivery_count'])) ?> &middot;
+                    <?= $escaper->escapeHtml(($event['remote_ip'] ?? '-') . ' ' . ($event['user_agent'] ?? '')) ?>
+                </summary>
+                <pre style="white-space: pre-wrap; max-height: 500px; overflow: auto;"><?= $escaper->escapeHtml($viewModel->prettyJson($event['payload'])) ?></pre>
+            </details>
+        <?php endforeach; ?>
+    </section>
+<?php endif; ?>
+</div>

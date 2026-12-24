@@ -1,0 +1,13 @@
+{
+  "schema_version": "1",
+  "issue_id": "0a1b2c3d-0000-4000-8000-000000000002",
+  "trigger": "STATE_CHANGE",
+  "state": "CLOSED",
+  "priority": "HIGH",
+  "title": "Anomalous user agents by volume",
+  "condition": "Anomalous user agents by volume",
+  "client_ip": ["198.51.100.7", "2001:DB8:0:0::1", "not-an-ip"],
+  "user_agent": ["python-httpx/0.28.1", ""],
+  "opened_at": "1790648635999",
+  "issue_url": "https://radar-api.service.newrelic.com/accounts/0000000/issues/0a1b2c3d-0000-4000-8000-000000000002?notifier=WEBHOOK"
+}
