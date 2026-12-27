@@ -1,0 +1,18 @@
+{
+  "rule": {
+    "id": "7f3c2a10-5b6e-11ef-9a1b-3d2f4e5a6b7c",
+    "name": "Escaneo de ficheros sensibles por IP",
+    "tags": "[\"aisentinel\",\"priority:critical\"]",
+    "url": "https://kibana.example.com/app/management/insightsAndAlerting/triggersActions/rule/7f3c2a10-5b6e-11ef-9a1b-3d2f4e5a6b7c"
+  },
+  "alert": {
+    "id": "203.0.113.50",
+    "uuid": "b5a8c3e2-9d41-4f7a-8e6b-1c2d3e4f5a6b",
+    "actionGroup": "recovered",
+    "actionGroupName": "Recovered",
+    "flapping": "false"
+  },
+  "date": "2026-12-27T10:31:01.204Z",
+  "kibanaBaseUrl": "https://kibana.example.com",
+  "context": "{\"conditions\":\"Number of matching documents for group \\\"203.0.113.50\\\" is NOT greater than 20\",\"date\":\"2026-12-27T10:31:00.000Z\",\"hits\":[],\"link\":\"https://kibana.example.com/app/r?shortUrlId=Qm9vZ2xl\",\"message\":\"Document count is 0 in the last 5m for 203.0.113.50 in logs-nginx.access-* data view. Recovered.\",\"title\":\"rule 'Escaneo de ficheros sensibles por IP' recovered for group 203.0.113.50\",\"value\":0}"
+}

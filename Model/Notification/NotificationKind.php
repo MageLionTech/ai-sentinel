@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Model\Notification;
 
+// phpcs:disable Magento2.Functions.StaticFunction -- pure helpers of a value object, never intercepted
 /**
  * Why an alert email is sent. Shown as the email's headline.
  */
@@ -21,6 +22,8 @@ class NotificationKind
     public const CLOSED = 'closed';
 
     /**
+     * Returns the translated email headline for a notification kind.
+     *
      * @param string $kind
      * @return string Translated headline.
      */

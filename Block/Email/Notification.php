@@ -34,6 +34,8 @@ class Notification extends Template
     }
 
     /**
+     * Returns the notification data prepared by the Mailer.
+     *
      * @return DataObject
      */
     public function getNotification(): DataObject
@@ -43,6 +45,8 @@ class Notification extends Template
     }
 
     /**
+     * Returns the presenter used to format alert values.
+     *
      * @return AlertPresenter
      */
     public function getPresenter(): AlertPresenter
@@ -51,6 +55,8 @@ class Notification extends Template
     }
 
     /**
+     * Returns the colour used to highlight a severity.
+     *
      * @param string $code Severity code ("critical"...).
      * @return string Inline CSS colour: email clients ignore stylesheets.
      */

@@ -20,6 +20,8 @@ use Magento\Framework\Exception\LocalizedException;
 class ResourceName extends Value
 {
     /**
+     * Validates the resource name before saving.
+     *
      * @return $this
      * @throws LocalizedException
      */

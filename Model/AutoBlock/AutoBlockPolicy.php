@@ -42,13 +42,28 @@ class AutoBlockPolicy
     }
 
     /**
+     * Returns the configured auto-block verifiers.
+     *
+     * @return AutoBlockVerifierInterface[] By code.
+     */
+    public function getVerifiers(): array
+    {
+        return $this->verifiers;
+    }
+
+    /**
+     * Checks that the AI verdict allows an automatic block.
+     *
      * @param array|null $verdict Validated AI verdict of the subject.
      * @param string[] $verdicts Verdicts that qualify (malicious, or also suspicious for user agents).
      * @param bool $checkRecommendation Apply the "AI must recommend blocking" setting (IPs only).
      * @return string|null
      */
-    public function checkAiVerdict(?array $verdict, array $verdicts = [AiVerdict::MALICIOUS], bool $checkRecommendation = true): ?string
-    {
+    public function checkAiVerdict(
+        ?array $verdict,
+        array $verdicts = [AiVerdict::MALICIOUS],
+        bool $checkRecommendation = true
+    ): ?string {
         if ($verdict === null) {
             return (string)__('No valid AI analysis: automatic blocking needs the AI verdict.');
         }
@@ -56,15 +71,27 @@ class AutoBlockPolicy
             return (string)__('The AI rated it "%1", not malicious.', $verdict['verdict']);
         }
         if ((float)$verdict['confidence'] < $this->config->getAutoBlockMinConfidence()) {
-            return (string)__('The AI confidence (%1) is below the minimum (%2).', $verdict['confidence'], $this->config->getAutoBlockMinConfidence());
+            return (string)__(
+                'The AI confidence (%1) is below the minimum (%2).',
+                $verdict['confidence'],
+                $this->config->getAutoBlockMinConfidence()
+            );
         }
-        if ($checkRecommendation && $this->config->isAutoBlockAiRecommendationRequired() && ($verdict['recommended_action'] ?? '') !== 'block') {
-            return (string)__('The AI did not recommend blocking it (it recommended "%1").', $verdict['recommended_action'] ?? '-');
+        if ($checkRecommendation
+            && $this->config->isAutoBlockAiRecommendationRequired()
+            && ($verdict['recommended_action'] ?? '') !== 'block'
+        ) {
+            return (string)__(
+                'The AI did not recommend blocking it (it recommended "%1").',
+                $verdict['recommended_action'] ?? '-'
+            );
         }
         return null;
     }
 
     /**
+     * Refuses traffic that claims to be a search engine or link-preview bot.
+     *
      * @param string|null $userAgent
      * @return string|null
      */
@@ -76,17 +103,24 @@ class AutoBlockPolicy
     }
 
     /**
+     * Refuses bot names that are HTTP library names used by legitimate integrations.
+     *
      * @param string $token Lowercase bot name.
      * @return string|null
      */
     public function checkLibraryToken(string $token): ?string
     {
         return $this->safeguards->looksLikeLibrary($token)
-            ? (string)__('"%1" is an HTTP library name that legitimate integrations may use: never blocked automatically.', $token)
+            ? (string)__(
+                '"%1" is an HTTP library name that legitimate integrations may use: never blocked automatically.',
+                $token
+            )
             : null;
     }
 
     /**
+     * Runs the independent verifiers that apply to the alert source.
+     *
      * @param array $alert
      * @param array $subject IP subject.
      * @return string|null
@@ -111,6 +145,7 @@ class AutoBlockPolicy
         if ($verified === 0) {
             // The webhook evidence alone is authored by whoever knows the secret: never enough to act.
             return (string)__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
                 'No independent verification is enabled for the "%1" source: automatic blocking needs one. A human must decide.',
                 $alert['source_code'] ?? '?'
             );
@@ -119,6 +154,8 @@ class AutoBlockPolicy
     }
 
     /**
+     * Tells whether a verifier applies to the alert, treating failures as not applying.
+     *
      * @param AutoBlockVerifierInterface $verifier
      * @param array $alert
      * @return bool A verifier that cannot even say whether it applies does not count as applying.
@@ -134,6 +171,8 @@ class AutoBlockPolicy
     }
 
     /**
+     * Refuses the block when the hourly limit of automatic blocks is reached.
+     *
      * @return string|null
      */
     public function checkCircuitBreaker(): ?string
@@ -144,12 +183,17 @@ class AutoBlockPolicy
         $max = $this->config->getAutoBlockMaxPerHour();
         if ($this->mitigationStorage->countAutomaticSince($statuses, 3600) >= $max) {
             $this->logger->warning(sprintf('Automatic blocking circuit breaker: %d blocks in the last hour.', $max));
-            return (string)__('Circuit breaker: already %1 automatic blocks in the last hour. A human must decide.', $max);
+            return (string)__(
+                'Circuit breaker: already %1 automatic blocks in the last hour. A human must decide.',
+                $max
+            );
         }
         return null;
     }
 
     /**
+     * Returns the block duration, longer for repeat offenders.
+     *
      * @param string $target
      * @param string $value
      * @return int Hours: longer for values blocked before (repeat offenders).
@@ -162,6 +206,8 @@ class AutoBlockPolicy
     }
 
     /**
+     * Returns the user agent reported for an IP in the evidence.
+     *
      * @param string $ip
      * @param Evidence $evidence
      * @return string|null User agent of the IP's traffic ("" = none sent), if the source reported it.

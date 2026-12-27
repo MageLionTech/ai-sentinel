@@ -43,6 +43,8 @@ class Pool
     }
 
     /**
+     * Returns the source registered with the given code.
+     *
      * @param string $code Untrusted (e.g. from the URL): only an exact registered code resolves.
      * @return InboundSourceInterface|null
      */
@@ -52,6 +54,8 @@ class Pool
     }
 
     /**
+     * Returns every registered source.
+     *
      * @return InboundSourceInterface[]
      */
     public function getAll(): array

@@ -36,7 +36,9 @@ class OpenAiCompatible extends AbstractHttpProvider
     protected function resolveBaseUrl(?string $configured): string
     {
         if ($configured === null || $configured === '') {
-            throw new LlmException(__('The OpenAI-compatible provider requires a base URL (e.g. https://api.openai.com/v1).'));
+            throw new LlmException(
+                __('The OpenAI-compatible provider requires a base URL (e.g. https://api.openai.com/v1).')
+            );
         }
         return rtrim($configured, '/') . '/';
     }
@@ -75,7 +77,11 @@ class OpenAiCompatible extends AbstractHttpProvider
         if ($request->getStructuredOutput() === StructuredOutputMode::JSON_SCHEMA) {
             $payload['response_format'] = [
                 'type' => 'json_schema',
-                'json_schema' => ['name' => $request->getSchemaName(), 'strict' => true, 'schema' => $request->getSchema()],
+                'json_schema' => [
+                    'name' => $request->getSchemaName(),
+                    'strict' => true,
+                    'schema' => $request->getSchema(),
+                ],
             ];
         } else {
             if ($request->getStructuredOutput() === StructuredOutputMode::JSON_OBJECT) {

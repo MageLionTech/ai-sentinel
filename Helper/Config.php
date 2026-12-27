@@ -16,6 +16,7 @@ use MageLion\AiSentinel\Model\Config\Source\NotificationAction;
 use MageLion\AiSentinel\Model\Config\Source\StructuredOutputMode;
 use MageLion\AiSentinel\Model\Network\CidrMatcher;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Encryption\EncryptorInterface;
 
 /**
@@ -57,6 +58,11 @@ class Config
     private const XML_PATH_LOCALE = 'general/locale/code';
     private const XML_PATH_MITIGATION_PREFIX = 'magelion_aisentinel/mitigation/';
     private const XML_PATH_BLOCK_PREFIX = 'magelion_aisentinel/fastly_block/';
+    private const XML_PATH_BLOCK_NGINX_PREFIX = 'magelion_aisentinel/block_nginx/';
+    private const XML_PATH_BLOCK_CLOUDFLARE_PREFIX = 'magelion_aisentinel/block_cloudflare/';
+    private const DEFAULT_NGINX_BLOCKLIST_FILE = 'var/aisentinel/nginx-blocklist.conf';
+    private const DEFAULT_CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
+    private const DEFAULT_CLOUDFLARE_LIST = 'aisentinel_blocklist';
     private const XML_PATH_AUTOBLOCK_PREFIX = 'magelion_aisentinel/autoblock/';
     private const XML_PATH_NERDGRAPH_PREFIX = 'magelion_aisentinel/newrelic_verify/';
     private const NERDGRAPH_ENDPOINTS = [
@@ -104,15 +110,19 @@ class Config
      * @param ScopeConfigInterface $scopeConfig
      * @param EncryptorInterface $encryptor
      * @param CidrMatcher $cidrMatcher
+     * @param DirectoryList $directoryList
      */
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly EncryptorInterface $encryptor,
-        private readonly CidrMatcher $cidrMatcher
+        private readonly CidrMatcher $cidrMatcher,
+        private readonly DirectoryList $directoryList
     ) {
     }
 
     /**
+     * Checks whether the module is enabled.
+     *
      * @return bool
      */
     public function isEnabled(): bool
@@ -121,6 +131,8 @@ class Config
     }
 
     /**
+     * Checks whether webhook events are processed right after being received.
+     *
      * @return bool Whether the webhook processes each event right after answering.
      */
     public function isImmediateProcessingEnabled(): bool
@@ -129,6 +141,8 @@ class Config
     }
 
     /**
+     * Returns the maximum number of events accepted per minute.
+     *
      * @return int 0 means no limit.
      */
     public function getMaxEventsPerMinute(): int
@@ -137,6 +151,8 @@ class Config
     }
 
     /**
+     * Returns the validated name of the header that carries the client IP.
+     *
      * @return string Header that carries the real client address behind the CDN ("" = connection address).
      */
     public function getClientIpHeader(): string
@@ -146,6 +162,8 @@ class Config
     }
 
     /**
+     * Returns how many events may be processed inline at the same time (default 4).
+     *
      * @return int Events that may be processed right after their webhook at the same time (0 = never inline).
      */
     public function getMaxImmediateProcessing(): int
@@ -155,6 +173,8 @@ class Config
     }
 
     /**
+     * Checks whether the given inbound source is enabled.
+     *
      * @param string $sourceCode Must be a code registered in the source pool (never raw request input).
      * @return bool
      */
@@ -164,6 +184,8 @@ class Config
     }
 
     /**
+     * Returns the authentication header name configured for the source.
+     *
      * @param string $sourceCode
      * @return string Empty when not configured.
      */
@@ -175,6 +197,8 @@ class Config
     }
 
     /**
+     * Returns the decrypted authentication secret of the source.
+     *
      * @param string $sourceCode
      * @return string Decrypted secret; empty when not configured.
      */
@@ -187,6 +211,8 @@ class Config
     }
 
     /**
+     * Returns the IPs and CIDR ranges allowed to send events to the source.
+     *
      * @param string $sourceCode
      * @return string[] IPs / CIDR ranges; empty means "any sender".
      */
@@ -198,6 +224,8 @@ class Config
     }
 
     /**
+     * Returns the maximum webhook payload size of the source in bytes, capped at 4 MB.
+     *
      * @param string $sourceCode
      * @return int
      */
@@ -209,6 +237,8 @@ class Config
     }
 
     /**
+     * Returns how many days received events are kept.
+     *
      * @return int 0 keeps forever.
      */
     public function getEventRetentionDays(): int
@@ -217,6 +247,8 @@ class Config
     }
 
     /**
+     * Returns how many days alerts are kept.
+     *
      * @return int 0 keeps forever.
      */
     public function getAlertRetentionDays(): int
@@ -225,6 +257,8 @@ class Config
     }
 
     /**
+     * Returns how many days audit log entries are kept.
+     *
      * @return int 0 keeps forever.
      */
     public function getAuditRetentionDays(): int
@@ -233,6 +267,8 @@ class Config
     }
 
     /**
+     * Returns the configured severity level for a source priority.
+     *
      * @param string|null $sourcePriority As normalized by the source (e.g. "CRITICAL").
      * @return int Base severity level for it.
      */
@@ -243,6 +279,8 @@ class Config
     }
 
     /**
+     * Returns the configured severity levels by condition name text.
+     *
      * @return array<string, int> Text contained in the condition name => level, in configured order.
      */
     public function getConditionLevels(): array
@@ -276,6 +314,8 @@ class Config
     }
 
     /**
+     * Splits a "text = level" line into its text and severity level.
+     *
      * @param string $line "text = level"; the last "=" separates them.
      * @return array{0: string, 1: int|null} Text and level; null level if the line is invalid.
      */
@@ -290,6 +330,8 @@ class Config
     }
 
     /**
+     * Returns the maximum level of an alert raised by an unattributed finding.
+     *
      * @return int Highest level a finding not attributed to any subject can raise an alert to.
      */
     public function getUnattributedMaxLevel(): int
@@ -298,6 +340,8 @@ class Config
     }
 
     /**
+     * Returns the configured severity level of a detection rule.
+     *
      * @param string $ruleCode
      * @return int Severity level, or Severity::DISABLED.
      */
@@ -311,6 +355,8 @@ class Config
     }
 
     /**
+     * Returns the compiled patterns of a detection rule, cached per rule.
+     *
      * @param string $ruleCode
      * @return string[] Case-insensitive regular expressions, ready for preg_match(); invalid ones are skipped.
      */
@@ -365,8 +411,8 @@ class Config
         }
         foreach (self::PATTERN_PROBES as $probe) {
             $subject = str_repeat($probe, intdiv(1024, strlen($probe)));
-            // phpcs:ignore Generic.PHP.NoSilencedErrors -- a backtrack-limit failure is the signal we want
             // With and without a final character that breaks the match: that is where nested quantifiers explode.
+            // phpcs:ignore Generic.PHP.NoSilencedErrors -- a backtrack-limit failure is the signal we want
             if (@preg_match($pattern, $subject) === false || @preg_match($pattern, $subject . '!') === false) {
                 return false;
             }
@@ -375,6 +421,8 @@ class Config
     }
 
     /**
+     * Returns the minimum number of requests before the error ratio rule applies.
+     *
      * @return int
      */
     public function getErrorRatioMinRequests(): int
@@ -383,6 +431,8 @@ class Config
     }
 
     /**
+     * Returns the minimum error percentage (0-100) that triggers the error ratio rule.
+     *
      * @return float
      */
     public function getErrorRatioMinPercent(): float
@@ -391,6 +441,8 @@ class Config
     }
 
     /**
+     * Checks whether email notifications are enabled.
+     *
      * @return bool
      */
     public function isNotificationEnabled(): bool
@@ -399,6 +451,8 @@ class Config
     }
 
     /**
+     * Returns the configured notification recipients.
+     *
      * @return string[] Valid email addresses.
      */
     public function getNotificationRecipients(): array
@@ -427,6 +481,8 @@ class Config
     }
 
     /**
+     * Returns the store email identity used as sender, "general" by default.
+     *
      * @return string Store email identity ("general", "support"...).
      */
     public function getNotificationSender(): string
@@ -435,6 +491,8 @@ class Config
     }
 
     /**
+     * Returns the notification action configured for a severity level.
+     *
      * @param int $level
      * @return string One of the NotificationAction constants.
      */
@@ -449,6 +507,8 @@ class Config
     }
 
     /**
+     * Checks whether closing a notified alert sends an email.
+     *
      * @return bool Whether the closure of an alert that was emailed is emailed too.
      */
     public function isClosedNotificationEnabled(): bool
@@ -457,6 +517,8 @@ class Config
     }
 
     /**
+     * Returns the maximum number of alert emails sent per hour.
+     *
      * @return int Alert emails per hour before the rest goes to the digest (0 = no limit). Emails about an
      *     automatic block are never held back.
      */
@@ -466,6 +528,8 @@ class Config
     }
 
     /**
+     * Returns the email template identifier of the alert notification.
+     *
      * @return string
      */
     public function getAlertTemplate(): string
@@ -474,6 +538,8 @@ class Config
     }
 
     /**
+     * Returns the email template identifier of the digest notification.
+     *
      * @return string
      */
     public function getDigestTemplate(): string
@@ -482,6 +548,8 @@ class Config
     }
 
     /**
+     * Checks whether AI analysis is enabled.
+     *
      * @return bool
      */
     public function isAiEnabled(): bool
@@ -490,6 +558,8 @@ class Config
     }
 
     /**
+     * Returns the configured LLM provider, OpenAI-compatible by default.
+     *
      * @return string One of the LlmProvider constants.
      */
     public function getAiProvider(): string
@@ -498,6 +568,8 @@ class Config
     }
 
     /**
+     * Returns the base URL of the LLM API, or null when not configured.
+     *
      * @return string|null
      */
     public function getAiBaseUrl(): ?string
@@ -506,6 +578,8 @@ class Config
     }
 
     /**
+     * Returns the configured LLM model name.
+     *
      * @return string
      */
     public function getAiModel(): string
@@ -514,6 +588,8 @@ class Config
     }
 
     /**
+     * Returns the decrypted LLM API key, or null when not configured.
+     *
      * @return string|null Decrypted API key.
      */
     public function getAiApiKey(): ?string
@@ -523,6 +599,8 @@ class Config
     }
 
     /**
+     * Returns the LLM request timeout, between 5 and 120 seconds.
+     *
      * @return int Seconds.
      */
     public function getAiTimeout(): int
@@ -531,6 +609,8 @@ class Config
     }
 
     /**
+     * Returns the maximum number of tokens of an LLM answer (200-8000).
+     *
      * @return int
      */
     public function getAiMaxTokens(): int
@@ -539,6 +619,8 @@ class Config
     }
 
     /**
+     * Returns the LLM sampling temperature, between 0 and 1.
+     *
      * @return float
      */
     public function getAiTemperature(): float
@@ -547,6 +629,8 @@ class Config
     }
 
     /**
+     * Returns the structured output mode used to request the LLM verdict.
+     *
      * @return string One of the StructuredOutputMode constants.
      */
     public function getAiStructuredOutput(): string
@@ -558,6 +642,8 @@ class Config
     }
 
     /**
+     * Returns the minimum severity of an alert to be analyzed by the AI.
+     *
      * @return int Alerts below this severity are not sent to the AI.
      */
     public function getAiMinSeverity(): int
@@ -566,6 +652,8 @@ class Config
     }
 
     /**
+     * Returns the maximum number of LLM calls per hour.
+     *
      * @return int 0 means no limit.
      */
     public function getAiMaxCallsPerHour(): int
@@ -574,6 +662,8 @@ class Config
     }
 
     /**
+     * Returns the maximum number of LLM tokens consumed per hour.
+     *
      * @return int 0 means no limit.
      */
     public function getAiMaxTokensPerHour(): int
@@ -582,6 +672,8 @@ class Config
     }
 
     /**
+     * Returns how much of the client IP addresses is disclosed to the AI.
+     *
      * @return string One of the IpDisclosure constants.
      */
     public function getAiIpDisclosure(): string
@@ -591,6 +683,8 @@ class Config
     }
 
     /**
+     * Returns the business context added to the AI prompt.
+     *
      * @return string Free text written by the administrator (trusted).
      */
     public function getAiBusinessContext(): string
@@ -599,6 +693,8 @@ class Config
     }
 
     /**
+     * Returns the default locale code, "en_US" when not set.
+     *
      * @return string Default locale, e.g. "es_ES".
      */
     public function getLocaleCode(): string
@@ -607,6 +703,8 @@ class Config
     }
 
     /**
+     * Checks whether the mitigation guide is enabled.
+     *
      * @return bool Whether the mitigation guide is shown in the alert and the emails.
      */
     public function isMitigationEnabled(): bool
@@ -615,6 +713,8 @@ class Config
     }
 
     /**
+     * Returns the mitigation platform code, "fastly" by default.
+     *
      * @return string Playbook code of the platform in front of the store.
      */
     public function getMitigationPlatform(): string
@@ -623,6 +723,8 @@ class Config
     }
 
     /**
+     * Returns the minimum severity for a block suggestion without AI.
+     *
      * @return int Without AI, subjects at or above this level get a block suggestion.
      */
     public function getMitigationBlockMinSeverity(): int
@@ -631,6 +733,8 @@ class Config
     }
 
     /**
+     * Returns after how many days a mitigation should be reviewed (default 30).
+     *
      * @return int
      */
     public function getMitigationReviewDays(): int
@@ -639,6 +743,8 @@ class Config
     }
 
     /**
+     * Returns a trimmed setting of the mitigation group.
+     *
      * @param string $field Field of the "mitigation" group (platform-specific settings).
      * @return string
      */
@@ -648,14 +754,117 @@ class Config
     }
 
     /**
-     * @return bool Whether one-click blocking in Fastly is enabled.
+     * Checks whether blocking in the configured backend is enabled.
+     *
+     * @return bool Whether blocking (manual and automatic) in the configured backend is enabled.
      */
-    public function isFastlyBlockEnabled(): bool
+    public function isBlockEnabled(): bool
     {
         return $this->scopeConfig->isSetFlag(self::XML_PATH_BLOCK_PREFIX . 'enabled');
     }
 
     /**
+     * Checks whether blocking is enabled.
+     *
+     * @return bool
+     * @deprecated Blocking is not Fastly-only anymore.
+     * @see isBlockEnabled()
+     */
+    public function isFastlyBlockEnabled(): bool
+    {
+        return $this->isBlockEnabled();
+    }
+
+    /**
+     * Returns the configured block backend code, "fastly" by default.
+     *
+     * @return string Code of the block backend (fastly, nginx, cloudflare or one added by another module).
+     */
+    public function getBlockBackend(): string
+    {
+        return $this->blockValue('backend') ?: 'fastly';
+    }
+
+    /**
+     * Returns the validated absolute path of the nginx blocklist file.
+     *
+     * @return string Absolute path of the nginx blocklist file; empty if the configured path is not valid.
+     */
+    public function getNginxBlocklistFile(): string
+    {
+        $path = trim((string)$this->scopeConfig->getValue(self::XML_PATH_BLOCK_NGINX_PREFIX . 'file'))
+            ?: self::DEFAULT_NGINX_BLOCKLIST_FILE;
+        if (!str_ends_with($path, '.conf') || str_contains($path, '..') || str_contains($path, "\0")) {
+            return '';
+        }
+        return str_starts_with($path, '/') ? $path : $this->directoryList->getRoot() . '/' . $path;
+    }
+
+    /**
+     * Returns the maximum seconds nginx may take to reload the blocklist (default 60).
+     *
+     * @return int Seconds nginx may take to reload a changed blocklist before the check fails.
+     */
+    public function getNginxReloadMaxDelay(): int
+    {
+        $value = trim((string)$this->scopeConfig->getValue(self::XML_PATH_BLOCK_NGINX_PREFIX . 'reload_max_delay'));
+        return $value === '' ? 60 : max(5, (int)$value);
+    }
+
+    /**
+     * Returns the Cloudflare account ID.
+     *
+     * @return string
+     */
+    public function getCloudflareAccountId(): string
+    {
+        return $this->cloudflareValue('account_id');
+    }
+
+    /**
+     * Returns the Cloudflare zone ID.
+     *
+     * @return string
+     */
+    public function getCloudflareZoneId(): string
+    {
+        return $this->cloudflareValue('zone_id');
+    }
+
+    /**
+     * Returns the decrypted Cloudflare API token.
+     *
+     * @return string
+     */
+    public function getCloudflareApiToken(): string
+    {
+        $stored = $this->cloudflareValue('api_token');
+        return $stored === '' ? '' : trim($this->encryptor->decrypt($stored));
+    }
+
+    /**
+     * Returns the name of the Cloudflare IP list used as blocklist.
+     *
+     * @return string Account IP list that a custom WAF rule blocks.
+     */
+    public function getCloudflareListName(): string
+    {
+        return $this->cloudflareValue('list_name') ?: self::DEFAULT_CLOUDFLARE_LIST;
+    }
+
+    /**
+     * Returns the Cloudflare API base URL.
+     *
+     * @return string
+     */
+    public function getCloudflareApiBaseUrl(): string
+    {
+        return $this->cloudflareValue('api_base_url') ?: self::DEFAULT_CLOUDFLARE_API;
+    }
+
+    /**
+     * Returns the Fastly service ID, from the own settings or from Fastly_Cdn.
+     *
      * @return string
      */
     public function getFastlyServiceId(): string
@@ -667,6 +876,8 @@ class Config
     }
 
     /**
+     * Returns the Fastly API token, from the own settings or from Fastly_Cdn.
+     *
      * @return string
      */
     public function getFastlyApiToken(): string
@@ -679,6 +890,8 @@ class Config
     }
 
     /**
+     * Returns the Fastly API base URL.
+     *
      * @return string
      */
     public function getFastlyApiBaseUrl(): string
@@ -687,6 +900,8 @@ class Config
     }
 
     /**
+     * Returns the name of the Fastly blocklist ACL.
+     *
      * @return string Edge ACL whose entries are blocked by the VCL.
      */
     public function getFastlyBlocklistAcl(): string
@@ -695,6 +910,8 @@ class Config
     }
 
     /**
+     * Returns the name of the Fastly block rules dictionary.
+     *
      * @return string Edge Dictionary of the other block rules (user agents, fingerprints, paths).
      */
     public function getFastlyRulesDictionary(): string
@@ -703,6 +920,8 @@ class Config
     }
 
     /**
+     * Returns the name of the Fastly allowlist ACL.
+     *
      * @return string Edge ACL of addresses that are never blocked.
      */
     public function getFastlyAllowlistAcl(): string
@@ -711,6 +930,8 @@ class Config
     }
 
     /**
+     * Returns the default block duration in hours (default 24).
+     *
      * @return int
      */
     public function getBlockDefaultTtlHours(): int
@@ -719,6 +940,8 @@ class Config
     }
 
     /**
+     * Returns the maximum block duration in days (default 90).
+     *
      * @return int
      */
     public function getBlockMaxTtlDays(): int
@@ -727,6 +950,8 @@ class Config
     }
 
     /**
+     * Returns the addresses that are never blocked.
+     *
      * @return string[] Addresses / CIDR ranges that must never be blocked.
      */
     public function getBlockAllowlist(): array
@@ -735,6 +960,8 @@ class Config
     }
 
     /**
+     * Returns how many days of orders are checked before blocking an address.
+     *
      * @return int Days of orders checked for the address; 0 disables the check.
      */
     public function getRecentOrdersDays(): int
@@ -743,6 +970,8 @@ class Config
     }
 
     /**
+     * Checks whether automatic blocking is enabled.
+     *
      * @return bool
      */
     public function isAutoBlockEnabled(): bool
@@ -751,6 +980,8 @@ class Config
     }
 
     /**
+     * Checks whether automatic blocking runs in live mode.
+     *
      * @return bool False = dry run: decisions are recorded ("would block") but nothing is written to Fastly.
      */
     public function isAutoBlockLive(): bool
@@ -759,6 +990,8 @@ class Config
     }
 
     /**
+     * Returns the minimum alert severity for an automatic block.
+     *
      * @return int
      */
     public function getAutoBlockMinSeverity(): int
@@ -767,6 +1000,8 @@ class Config
     }
 
     /**
+     * Returns the minimum AI confidence for an automatic block (0.5-1, default 0.9).
+     *
      * @return float Minimum AI confidence in a "malicious" verdict.
      */
     public function getAutoBlockMinConfidence(): float
@@ -776,6 +1011,8 @@ class Config
     }
 
     /**
+     * Checks whether an automatic block requires an AI block recommendation.
+     *
      * @return bool Whether the AI must also recommend "block" (not just rate it malicious).
      */
     public function isAutoBlockAiRecommendationRequired(): bool
@@ -784,6 +1021,8 @@ class Config
     }
 
     /**
+     * Checks whether probed paths may be blocked automatically.
+     *
      * @return bool Automatic blocking of the paths probed by an automatically blockable IP.
      */
     public function isAutoBlockPathsEnabled(): bool
@@ -792,6 +1031,8 @@ class Config
     }
 
     /**
+     * Checks whether user agents may be blocked automatically.
+     *
      * @return bool Automatic blocking of user agents the AI chose to block.
      */
     public function isAutoBlockUserAgentsEnabled(): bool
@@ -800,6 +1041,8 @@ class Config
     }
 
     /**
+     * Returns the maximum number of automatic blocks per hour (default 10).
+     *
      * @return int Circuit breaker: automatic blocks per hour (at least 1).
      */
     public function getAutoBlockMaxPerHour(): int
@@ -808,6 +1051,8 @@ class Config
     }
 
     /**
+     * Returns the escalating automatic block durations in hours.
+     *
      * @return int[] Block duration in hours for the 1st, 2nd, 3rd... automatic block of an address.
      */
     public function getAutoBlockTtlSteps(): array
@@ -820,6 +1065,8 @@ class Config
     }
 
     /**
+     * Checks whether New Relic NerdGraph verification is enabled.
+     *
      * @return bool
      */
     public function isNerdGraphVerificationEnabled(): bool
@@ -828,6 +1075,8 @@ class Config
     }
 
     /**
+     * Returns the New Relic account ID.
+     *
      * @return int
      */
     public function getNerdGraphAccountId(): int
@@ -836,6 +1085,8 @@ class Config
     }
 
     /**
+     * Returns the decrypted New Relic User API key.
+     *
      * @return string Decrypted User API key.
      */
     public function getNerdGraphApiKey(): string
@@ -845,6 +1096,8 @@ class Config
     }
 
     /**
+     * Returns the NerdGraph endpoint URL.
+     *
      * @return string GraphQL endpoint of the configured region (or the override for a test double).
      */
     public function getNerdGraphEndpoint(): string
@@ -854,6 +1107,8 @@ class Config
     }
 
     /**
+     * Returns the verification NRQL query, or the default one if it has no "{ip}".
+     *
      * @return string NRQL with a "{ip}" placeholder.
      */
     public function getNerdGraphNrql(): string
@@ -863,6 +1118,8 @@ class Config
     }
 
     /**
+     * Returns the minimum requests for a NerdGraph verification (default 50).
+     *
      * @return int
      */
     public function getNerdGraphMinRequests(): int
@@ -871,6 +1128,8 @@ class Config
     }
 
     /**
+     * Returns a trimmed setting of the NerdGraph verification group.
+     *
      * @param string $field
      * @return string
      */
@@ -880,6 +1139,8 @@ class Config
     }
 
     /**
+     * Returns a trimmed setting of the automatic block group.
+     *
      * @param string $field
      * @return string
      */
@@ -889,6 +1150,8 @@ class Config
     }
 
     /**
+     * Checks whether the module's own Fastly credentials are used instead of Fastly_Cdn ones.
+     *
      * @return bool
      */
     private function usesOwnFastlyCredentials(): bool
@@ -897,6 +1160,8 @@ class Config
     }
 
     /**
+     * Returns a trimmed setting of the block group.
+     *
      * @param string $field
      * @return string
      */
@@ -906,6 +1171,19 @@ class Config
     }
 
     /**
+     * Returns a trimmed setting of the Cloudflare block group.
+     *
+     * @param string $field
+     * @return string
+     */
+    private function cloudflareValue(string $field): string
+    {
+        return trim((string)$this->scopeConfig->getValue(self::XML_PATH_BLOCK_CLOUDFLARE_PREFIX . $field));
+    }
+
+    /**
+     * Returns a trimmed setting of the AI group.
+     *
      * @param string $field
      * @return string
      */
@@ -915,6 +1193,8 @@ class Config
     }
 
     /**
+     * Reads a severity level setting, falling back to the default when invalid.
+     *
      * @param string $path
      * @param int $default
      * @return int
@@ -926,6 +1206,8 @@ class Config
     }
 
     /**
+     * Builds the configuration path of a source field.
+     *
      * @param string $sourceCode
      * @param string $field
      * @return string

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Model\Analysis;
 
+// phpcs:disable Magento2.Functions.StaticFunction -- pure helpers of a value object, never intercepted
 /**
  * Severity levels, stored as integers so they sort and compare naturally ("at least medium").
  * The action taken for each level (nothing, digest, email...) is configuration, never hardcoded.
@@ -35,6 +36,8 @@ class Severity
     ];
 
     /**
+     * Returns every valid level with its code.
+     *
      * @return array<int, string> Level => code.
      */
     public static function getCodes(): array
@@ -43,6 +46,8 @@ class Severity
     }
 
     /**
+     * Tells whether the level is one of the known levels.
+     *
      * @param int $level
      * @return bool
      */
@@ -52,6 +57,8 @@ class Severity
     }
 
     /**
+     * Returns the code of a level.
+     *
      * @param int $level
      * @return string e.g. "high"; "unknown" for an invalid level.
      */
@@ -61,6 +68,8 @@ class Severity
     }
 
     /**
+     * Returns the level matching a code, or null when unknown.
+     *
      * @param string $code e.g. "High" or "high".
      * @return int|null
      */
@@ -71,6 +80,8 @@ class Severity
     }
 
     /**
+     * Returns the translated label of a level.
+     *
      * @param int $level
      * @return string Translated label.
      */

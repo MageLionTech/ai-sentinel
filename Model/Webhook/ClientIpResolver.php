@@ -33,6 +33,8 @@ class ClientIpResolver
     }
 
     /**
+     * Resolves the client IP from the trusted header or the remote address.
+     *
      * @param Http $request
      * @return string|null Canonical address, null when none is valid.
      */

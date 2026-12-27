@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Model\Mitigation;
 
+// phpcs:disable Magento2.Functions.StaticFunction -- pure helpers of a value object, never intercepted
 /**
  * Kinds of non-IP block rules kept in the Fastly rules dictionary, and how their keys are built.
  * The block rules VCL snippet (docs/fastly/magelion_block_rules.vcl) looks the request up with exactly these keys:
@@ -45,6 +46,8 @@ class BlockRule
     private const COMPATIBLE_TOKEN_PATTERN = '#compatible; ?([^/;)]+)#';
 
     /**
+     * Returns the user agent tokens the VCL snippet would look up.
+     *
      * @param string $userAgent
      * @return string[] Tokens the snippet would look up for this user agent: the "compatible;" one
      *     first (that is the bot name in "Mozilla/5.0 (compatible; GPTBot/1.1...)"), then the first one.
@@ -63,6 +66,8 @@ class BlockRule
     }
 
     /**
+     * Suggests the bot name worth blocking for a user agent.
+     *
      * @param string $userAgent
      * @return string|null The bot name worth blocking for this user agent, if it has a usable one.
      */
@@ -77,6 +82,8 @@ class BlockRule
     }
 
     /**
+     * Returns the translated label of a rule kind.
+     *
      * @param string $kind
      * @return string Translated label.
      */

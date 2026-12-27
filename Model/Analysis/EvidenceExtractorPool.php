@@ -24,6 +24,8 @@ class EvidenceExtractorPool
     }
 
     /**
+     * Returns the evidence extractor registered for a source.
+     *
      * @param string $sourceCode
      * @return EvidenceExtractorInterface|null
      */

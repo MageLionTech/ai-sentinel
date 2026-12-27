@@ -4,7 +4,6 @@ Copyright (c) 2026-present Rubén García Rodela
 Licensed under the Open Software License version 3.0
 SPDX-License-Identifier: OSL-3.0
 -->
-
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
     <default>
@@ -25,6 +24,16 @@ SPDX-License-Identifier: OSL-3.0
                 <auth_header>X-AiSentinel-Token</auth_header>
                 <max_payload_kb>256</max_payload_kb>
             </source_generic>
+            <source_grafana>
+                <enabled>0</enabled>
+                <auth_header>Authorization</auth_header>
+                <max_payload_kb>512</max_payload_kb>
+            </source_grafana>
+            <source_kibana>
+                <enabled>0</enabled>
+                <auth_header>Authorization</auth_header>
+                <max_payload_kb>1024</max_payload_kb>
+            </source_kibana>
             <!-- Levels: 0 info, 1 low, 2 medium, 3 high, 4 critical; -1 disables a rule. -->
             <analysis>
                 <level_priority_critical>3</level_priority_critical>
@@ -100,12 +109,21 @@ SPDX-License-Identifier: OSL-3.0
             </mitigation>
             <fastly_block>
                 <enabled>0</enabled>
+                <backend>fastly</backend>
                 <credentials_source>module</credentials_source>
                 <api_base_url>https://api.fastly.com</api_base_url>
                 <default_ttl_hours>24</default_ttl_hours>
                 <max_ttl_days>90</max_ttl_days>
                 <recent_orders_days>90</recent_orders_days>
             </fastly_block>
+            <block_nginx>
+                <file>var/aisentinel/nginx-blocklist.conf</file>
+                <reload_max_delay>60</reload_max_delay>
+            </block_nginx>
+            <block_cloudflare>
+                <list_name>aisentinel_blocklist</list_name>
+                <api_base_url>https://api.cloudflare.com/client/v4</api_base_url>
+            </block_cloudflare>
             <autoblock>
                 <enabled>0</enabled>
                 <mode>dry_run</mode>
@@ -123,6 +141,25 @@ SPDX-License-Identifier: OSL-3.0
                 <nrql>SELECT count(*) FROM Log WHERE client_ip = {ip} SINCE 30 minutes ago</nrql>
                 <min_requests>50</min_requests>
             </newrelic_verify>
+            <loki_verify>
+                <enabled>0</enabled>
+                <sources>grafana,generic</sources>
+                <url>http://loki:3100</url>
+                <auth_type>none</auth_type>
+                <query>sum(count_over_time({job="nginx"} | json client_ip | client_ip="{ip}" [15m]))</query>
+                <min_requests>20</min_requests>
+            </loki_verify>
+            <elasticsearch_verify>
+                <enabled>0</enabled>
+                <sources>kibana,generic</sources>
+                <index>logs-*</index>
+                <auth_type>none</auth_type>
+                <verify_tls>1</verify_tls>
+                <ip_field>client.ip</ip_field>
+                <timestamp_field>@timestamp</timestamp_field>
+                <window_minutes>15</window_minutes>
+                <min_requests>20</min_requests>
+            </elasticsearch_verify>
             <notification>
                 <enabled>0</enabled>
                 <sender_identity>general</sender_identity>

@@ -1,0 +1,13 @@
+{
+  "receiver": "aisentinel",
+  "status": "firing",
+  "orgId": 1,
+  "alerts": [],
+  "groupLabels": {},
+  "commonLabels": {},
+  "commonAnnotations": {},
+  "externalURL": "http://localhost:3000/",
+  "version": "1",
+  "groupKey": "{}:{}",
+  "truncatedAlerts": 0
+}

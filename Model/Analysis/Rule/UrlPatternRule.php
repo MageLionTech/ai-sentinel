@@ -77,8 +77,7 @@ class UrlPatternRule implements RuleInterface
             $matches[$key] ??= ['ip' => $request['ip'], 'count' => 0, 'examples' => []];
             $matches[$key]['count'] += $request['count'];
             $example = mb_substr($request['url'], 0, self::MAX_EXAMPLE_LENGTH);
-            if (
-                count($matches[$key]['examples']) < self::MAX_EXAMPLES
+            if (count($matches[$key]['examples']) < self::MAX_EXAMPLES
                 && !in_array($example, $matches[$key]['examples'], true)
             ) {
                 $matches[$key]['examples'][] = $example;
@@ -99,6 +98,8 @@ class UrlPatternRule implements RuleInterface
     }
 
     /**
+     * Tells whether the URL matches any of the patterns, logging PCRE failures.
+     *
      * @param string $url
      * @param string[] $patterns Compiled regular expressions.
      * @return bool
@@ -112,7 +113,12 @@ class UrlPatternRule implements RuleInterface
             }
             if ($result === false) {
                 // PCRE gave up (backtrack limit): visible in the log instead of a silent "no match".
-                $this->logger->warning(sprintf('Rule %s: pattern %s failed on a value: %s', $this->getCode(), $pattern, preg_last_error_msg()));
+                $this->logger->warning(sprintf(
+                    'Rule %s: pattern %s failed on a value: %s',
+                    $this->getCode(),
+                    $pattern,
+                    preg_last_error_msg()
+                ));
             }
         }
         return false;

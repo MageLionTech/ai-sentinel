@@ -54,6 +54,8 @@ class AlertAnalyzer
     }
 
     /**
+     * Recomputes the severity of an alert and its subjects with the current rules.
+     *
      * @param int $alertId
      * @return array{previous: ?int, severity: int, findings: int}|null Null if the alert does not exist.
      */
@@ -108,6 +110,8 @@ class AlertAnalyzer
     }
 
     /**
+     * Extracts the evidence of the alert context and returns the rule findings, highest level first.
+     *
      * @param string $sourceCode
      * @param string|null $contextJson
      * @param array[] $subjects
@@ -128,7 +132,10 @@ class AlertAnalyzer
             }
         }
         $subjectData = array_map(
-            static fn(array $subject): array => ['type' => (string)$subject['type'], 'value' => (string)$subject['value']],
+            static fn(array $subject): array => [
+                'type' => (string)$subject['type'],
+                'value' => (string)$subject['value'],
+            ],
             $subjects
         );
 
@@ -144,6 +151,8 @@ class AlertAnalyzer
     }
 
     /**
+     * Caps the level of a finding not attributed to any subject.
+     *
      * @param Finding $finding
      * @param int $maxLevel
      * @return Finding
@@ -162,6 +171,8 @@ class AlertAnalyzer
     }
 
     /**
+     * Computes the level of each subject from the base level and the findings concerning it.
+     *
      * @param array[] $subjects Subject rows.
      * @param int $baseLevel
      * @param Finding[] $findings
@@ -189,6 +200,8 @@ class AlertAnalyzer
     }
 
     /**
+     * Checks whether a finding concerns the given subject.
+     *
      * @param Finding $finding
      * @param array $subject
      * @param string|null $onlyIp The alert's IP when it has exactly one.

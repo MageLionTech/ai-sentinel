@@ -22,6 +22,8 @@ use MageLion\AiSentinel\Model\Analysis\Evidence;
 interface EvidenceExtractorInterface
 {
     /**
+     * Extracts the evidence from an alert context.
+     *
      * @param array $context Decoded alert context, as the source's normalize() stored it.
      * @return Evidence
      */

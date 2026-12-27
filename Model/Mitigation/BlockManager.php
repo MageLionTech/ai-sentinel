@@ -9,28 +9,29 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Model\Mitigation;
 
+use MageLion\AiSentinel\Api\BlockBackendInterface;
+use MageLion\AiSentinel\Exception\BlockBackendException;
 use MageLion\AiSentinel\Exception\BlockConfirmationRequiredException;
-use MageLion\AiSentinel\Exception\FastlyException;
 use MageLion\AiSentinel\Helper\Config;
 use MageLion\AiSentinel\Model\Audit\AuditLogger;
-use MageLion\AiSentinel\Model\Fastly\FastlyClient;
-use MageLion\AiSentinel\Model\Fastly\Preflight;
-use MageLion\AiSentinel\Model\Network\CidrMatcher;
+use MageLion\AiSentinel\Model\Mitigation\Backend\BlockBackendPool;
 use MageLion\AiSentinel\Model\Storage\MitigationStorage;
 use Magento\Framework\Exception\LocalizedException;
 use Psr\Log\LoggerInterface;
 
 /**
- * Applies and removes blocks in Fastly with a TTL, and keeps the module's record in sync:
- *  - IPs go to the blocklist Edge ACL (target "fastly_acl");
- *  - rules (bot name, exact user agent, TLS fingerprint, path) go to the rules Edge Dictionary
- *    (target "fastly_dict"), e.g. an aggressive crawler that rotates addresses but keeps its name.
- * Both are versionless in Fastly: they apply in seconds, without a new service version.
+ * Applies and removes blocks with a TTL in the configured block backend (Fastly, nginx, Cloudflare
+ * or one added by an extension module, see BlockBackendInterface), and keeps the module's record in
+ * sync:
+ *  - IPs go to the backend's address list (e.g. the Fastly blocklist Edge ACL);
+ *  - rules (bot name, exact user agent, TLS fingerprint, path), when the backend supports them, go
+ *    to its rules list (e.g. the Fastly rules Edge Dictionary).
  *
- * Every block passes the safeguards, re-runs the preflight (never writes something no VCL reads),
- * reserves its value locally first (no duplicates), and is marked "aisentinel:<id>" (ACL entry
- * comment / dictionary item value). The module only modifies or deletes what carries that mark.
- * Used by the admin and the CLI (manual) and, later, by the automatic blocking.
+ * Every block passes the safeguards, re-runs the backend check (never writes something nothing
+ * reads), reserves its value locally first (no duplicates), and is marked "aisentinel:<id>". The
+ * module only modifies or deletes what carries that mark. Blocks written by a backend that is no
+ * longer the configured one are still expired, revoked and reconciled through it.
+ * Used by the admin and the CLI (manual) and by the automatic blocking.
  */
 class BlockManager
 {
@@ -39,28 +40,57 @@ class BlockManager
 
     /**
      * @param Config $config
-     * @param FastlyClient $client
-     * @param Preflight $preflight
+     * @param BlockBackendPool $backendPool
      * @param BlockSafeguards $safeguards
      * @param MitigationStorage $storage
-     * @param CidrMatcher $cidrMatcher
      * @param AuditLogger $auditLogger
      * @param LoggerInterface $logger
      */
     public function __construct(
         private readonly Config $config,
-        private readonly FastlyClient $client,
-        private readonly Preflight $preflight,
+        private readonly BlockBackendPool $backendPool,
         private readonly BlockSafeguards $safeguards,
         private readonly MitigationStorage $storage,
-        private readonly CidrMatcher $cidrMatcher,
         private readonly AuditLogger $auditLogger,
         private readonly LoggerInterface $logger
     ) {
     }
 
     /**
-     * Blocks an address in the blocklist ACL.
+     * Returns the configured block backend.
+     *
+     * @return BlockBackendInterface The configured backend, where new blocks go.
+     * @throws LocalizedException When it is not registered.
+     */
+    public function getBackend(): BlockBackendInterface
+    {
+        return $this->backendPool->getActive();
+    }
+
+    /**
+     * Returns the target of IP blocks in the configured backend.
+     *
+     * @return string Stored target of IP blocks in the configured backend.
+     * @throws LocalizedException
+     */
+    public function getIpTarget(): string
+    {
+        return $this->getBackend()->getIpTarget();
+    }
+
+    /**
+     * Returns the target of rule blocks in the configured backend, if it supports rules.
+     *
+     * @return string|null Stored target of rule blocks in the configured backend; null when it only blocks addresses.
+     * @throws LocalizedException
+     */
+    public function getRuleTarget(): ?string
+    {
+        return $this->getBackend()->getRuleTarget();
+    }
+
+    /**
+     * Blocks an address in the backend's address list.
      *
      * @param string $address IP (or IPv6 /64).
      * @param int $ttlHours
@@ -71,7 +101,7 @@ class BlockManager
      * @param string $origin "manual" or "auto".
      * @return array The block row (new or extended).
      * @throws BlockConfirmationRequiredException When a warning needs confirmation.
-     * @throws LocalizedException When the block is not allowed or Fastly failed.
+     * @throws LocalizedException When the block is not allowed or the backend failed.
      */
     public function block(
         string $address,
@@ -83,27 +113,46 @@ class BlockManager
         string $origin = 'manual'
     ): array {
         $this->assertEnabled();
+        $backend = $this->getBackend();
         $target = $this->safeguards->normalize($address);
         $orders = $this->checkAddress($target, $confirmed);
-        $data = $this->baseData(MitigationStorage::TARGET_FASTLY_ACL, $target['cidr'], $ttlHours, $alertId, $reason, $actor, $origin);
+        $data = $this->baseData(
+            $backend->getIpTarget(),
+            $target['cidr'],
+            $ttlHours,
+            $alertId,
+            $reason,
+            $actor,
+            $origin
+        );
         if (($existing = $this->storage->findActive($data['target'], $data['value'])) !== null) {
             return $this->extend($existing, $data['expires_at'], $actor);
         }
-        $preflight = $this->preflight->check(false);
-        if (!$preflight['ok']) {
-            throw new LocalizedException(__('Fastly is not ready to block addresses: %1', $this->describeFailures($preflight, 'ip')));
+        $check = $backend->check(false);
+        if (!$check['ok']) {
+            throw new LocalizedException(__(
+                '%1 is not ready to block addresses: %2',
+                $backend->getLabel(),
+                $this->describeFailures($check, 'ip')
+            ));
         }
-        $this->assertNotInFastlyAllowlist($target, $preflight['allowlist_acl_id']);
-        $data += ['acl_name' => $this->config->getFastlyBlocklistAcl(), 'acl_id' => $preflight['acl_id']];
+        $backend->assertAddressAllowed($target, $check);
+        $container = $backend->getContainer(BlockBackendInterface::SCOPE_IP, $check);
+        $data += ['acl_name' => $container['name'], 'acl_id' => $container['id']];
         $note = $orders > 0 ? sprintf(' (confirmed despite %d recent order(s))', $orders) : '';
-        return $this->reserveAndWrite($data, $note, function (int $mitigationId, string $mark) use ($target, $data): string {
-            return $this->client->addAclEntry((string)$data['acl_id'], $target['ip'], $target['subnet'], $mark);
-        });
+        return $this->reserveAndWrite(
+            $backend,
+            $data,
+            $note,
+            static function (int $mitigationId, string $mark) use ($backend, $target, $data): string {
+                return $backend->addAddress((string)$data['acl_id'], $target, $mark);
+            }
+        );
     }
 
     /**
      * Dry run of an automatic block: same local safeguards as block() (address, internal ranges,
-     * allowlist, recent orders), recorded as "dry_run", nothing written to Fastly. Works even while
+     * allowlist, recent orders), recorded as "dry_run", nothing written to the backend. Works even while
      * one-click blocking is disabled, so decisions can be reviewed before enabling anything.
      *
      * @param string $address
@@ -117,15 +166,29 @@ class BlockManager
      */
     public function simulate(string $address, int $ttlHours, ?int $alertId, string $reason, string $actor): array
     {
+        $backend = $this->getBackend();
         $target = $this->safeguards->normalize($address);
         $this->checkAddress($target, false);
-        $data = $this->baseData(MitigationStorage::TARGET_FASTLY_ACL, $target['cidr'], $ttlHours, $alertId, $reason, $actor, MitigationStorage::ORIGIN_AUTO);
-        return $this->recordDryRun($data + ['acl_name' => $this->config->getFastlyBlocklistAcl()], $ttlHours);
+        $data = $this->baseData(
+            $backend->getIpTarget(),
+            $target['cidr'],
+            $ttlHours,
+            $alertId,
+            $reason,
+            $actor,
+            MitigationStorage::ORIGIN_AUTO
+        );
+        return $this->recordDryRun(
+            $data + ['acl_name' => $backend->getContainer(BlockBackendInterface::SCOPE_IP, null)['name']],
+            $ttlHours
+        );
     }
 
     /**
-     * Dry run of an automatic rule block (bot name, user agent, path): same checks as blockRule(),
-     * where a rule needing a human confirmation is refused, recorded as "dry_run".
+     * Dry run of an automatic rule block (bot name, user agent, path).
+     *
+     * Same checks as blockRule(), where a rule needing a human confirmation is refused, recorded as
+     * "dry_run".
      *
      * @param string $kind
      * @param string $value
@@ -136,18 +199,39 @@ class BlockManager
      * @return array
      * @throws LocalizedException
      */
-    public function simulateRule(string $kind, string $value, int $ttlHours, ?int $alertId, string $reason, string $actor): array
-    {
+    public function simulateRule(
+        string $kind,
+        string $value,
+        int $ttlHours,
+        ?int $alertId,
+        string $reason,
+        string $actor
+    ): array {
+        $backend = $this->getBackend();
+        $ruleTarget = $this->assertRulesSupported($backend);
         $rule = $this->safeguards->normalizeRule($kind, $value);
         $warning = $this->safeguards->getRuleWarning($rule);
         if ($warning !== null) {
             throw new BlockConfirmationRequiredException(__('%1 Confirm to block it anyway.', $warning));
         }
-        $data = $this->baseData(MitigationStorage::TARGET_FASTLY_DICT, $rule['key'], $ttlHours, $alertId, $reason, $actor, MitigationStorage::ORIGIN_AUTO);
-        return $this->recordDryRun($data + ['acl_name' => $this->config->getFastlyRulesDictionary()], $ttlHours);
+        $data = $this->baseData(
+            $ruleTarget,
+            $rule['key'],
+            $ttlHours,
+            $alertId,
+            $reason,
+            $actor,
+            MitigationStorage::ORIGIN_AUTO
+        );
+        return $this->recordDryRun(
+            $data + ['acl_name' => $backend->getContainer(BlockBackendInterface::SCOPE_RULES, null)['name']],
+            $ttlHours
+        );
     }
 
     /**
+     * Records a dry-run block, reusing a recent one for the same value.
+     *
      * @param array $data
      * @param int $ttlHours
      * @return array The record (a recent dry run of the same value is reused).
@@ -163,12 +247,17 @@ class BlockManager
             'repeat_count' => $this->storage->countPrevious($data['target'], $data['value']) + 1,
         ]);
         $block = (array)$this->storage->load($mitigationId);
-        $this->audit('block.simulated', sprintf('%s would have been blocked until %s UTC (dry run)', $data['value'], $data['expires_at']), $block, $data['actor']);
+        $this->audit(
+            'block.simulated',
+            sprintf('%s would have been blocked until %s UTC (dry run)', $data['value'], $data['expires_at']),
+            $block,
+            $data['actor']
+        );
         return $block;
     }
 
     /**
-     * Blocks a user agent, bot name, TLS fingerprint or path in the rules dictionary.
+     * Blocks a user agent, bot name, TLS fingerprint or path in the backend's rules list.
      *
      * @param string $kind One of the BlockRule constants.
      * @param string $value
@@ -193,28 +282,41 @@ class BlockManager
         string $origin = 'manual'
     ): array {
         $this->assertEnabled();
+        $backend = $this->getBackend();
+        $ruleTarget = $this->assertRulesSupported($backend);
         $rule = $this->safeguards->normalizeRule($kind, $value);
         $warning = $this->safeguards->getRuleWarning($rule);
         if ($warning !== null && !$confirmed) {
             throw new BlockConfirmationRequiredException(__('%1 Confirm to block it anyway.', $warning));
         }
-        $data = $this->baseData(MitigationStorage::TARGET_FASTLY_DICT, $rule['key'], $ttlHours, $alertId, $reason, $actor, $origin);
+        $data = $this->baseData($ruleTarget, $rule['key'], $ttlHours, $alertId, $reason, $actor, $origin);
         if (($existing = $this->storage->findActive($data['target'], $data['value'])) !== null) {
             return $this->extend($existing, $data['expires_at'], $actor);
         }
-        $preflight = $this->preflight->check(false);
-        if (!$preflight['rules_ok']) {
-            throw new LocalizedException(__('Fastly is not ready to block rules: %1', $this->describeFailures($preflight, 'rules')));
+        $check = $backend->check(false);
+        if (!$check['rules_ok']) {
+            throw new LocalizedException(__(
+                '%1 is not ready to block rules: %2',
+                $backend->getLabel(),
+                $this->describeFailures($check, 'rules')
+            ));
         }
-        $data += ['acl_name' => $this->config->getFastlyRulesDictionary(), 'acl_id' => $preflight['dictionary_id']];
+        $container = $backend->getContainer(BlockBackendInterface::SCOPE_RULES, $check);
+        $data += ['acl_name' => $container['name'], 'acl_id' => $container['id']];
         $note = $warning !== null ? ' (confirmed despite the warning)' : '';
-        return $this->reserveAndWrite($data, $note, function (int $mitigationId, string $mark) use ($data): string {
-            $this->client->upsertDictionaryItem((string)$data['acl_id'], $data['value'], $mark);
-            return $data['value'];
-        });
+        return $this->reserveAndWrite(
+            $backend,
+            $data,
+            $note,
+            static function (int $mitigationId, string $mark) use ($backend, $data): string {
+                return $backend->addRule((string)$data['acl_id'], $data['value'], $mark);
+            }
+        );
     }
 
     /**
+     * Removes an active block from its backend and records it as revoked.
+     *
      * @param int $mitigationId
      * @param string $actor
      * @return array The revoked block row.
@@ -226,16 +328,21 @@ class BlockManager
         if ($block === null || $block['status'] !== MitigationStorage::STATUS_ACTIVE) {
             throw new LocalizedException(__('Block #%1 is not active.', $mitigationId));
         }
+        $backend = $this->getBlockBackend($block);
         try {
-            $existed = $this->removeEntry($block);
-        } catch (FastlyException $exception) {
+            $existed = $this->removeEntry($backend, $block);
+        } catch (BlockBackendException $exception) {
             $this->storage->update($mitigationId, ['error_message' => $exception->getMessage()]);
-            throw new LocalizedException(__('Fastly could not remove the block: %1', $exception->getMessage()));
+            throw new LocalizedException(__(
+                '%1 could not remove the block: %2',
+                $backend->getLabel(),
+                $exception->getMessage()
+            ));
         }
         $this->storage->close($mitigationId, MitigationStorage::STATUS_REVOKED, [
             'revoked_at' => gmdate('Y-m-d H:i:s'),
             'revoked_by' => mb_substr($actor, 0, 128),
-            'error_message' => $existed ? null : 'It was already gone from Fastly.',
+            'error_message' => $existed ? null : sprintf('It was already gone from %s.', $backend->getLabel()),
         ]);
         $this->audit('block.revoked', sprintf('%s unblocked by %s', $block['value'], $actor), $block, $actor);
         return (array)$this->storage->load($mitigationId);
@@ -251,66 +358,110 @@ class BlockManager
         $expired = 0;
         foreach ($this->storage->findExpired(self::EXPIRE_BATCH) as $block) {
             try {
-                $this->removeEntry($block);
-            } catch (FastlyException $exception) {
+                $this->removeEntry($this->getBlockBackend($block), $block);
+            } catch (LocalizedException $exception) {
                 $this->storage->update((int)$block['mitigation_id'], ['error_message' => $exception->getMessage()]);
-                $this->logger->error(sprintf('Could not expire block #%d (%s): %s', $block['mitigation_id'], $block['value'], $exception->getMessage()));
+                $this->logger->error(sprintf(
+                    'Could not expire block #%d (%s): %s',
+                    $block['mitigation_id'],
+                    $block['value'],
+                    $exception->getMessage()
+                ));
                 continue;
             }
-            $this->storage->close((int)$block['mitigation_id'], MitigationStorage::STATUS_EXPIRED, ['error_message' => null]);
-            $this->audit('block.expired', sprintf('%s unblocked: the block expired', $block['value']), $block, AuditLogger::ACTOR_CRON);
+            $this->storage->close(
+                (int)$block['mitigation_id'],
+                MitigationStorage::STATUS_EXPIRED,
+                ['error_message' => null]
+            );
+            $this->audit(
+                'block.expired',
+                sprintf('%s unblocked: the block expired', $block['value']),
+                $block,
+                AuditLogger::ACTOR_CRON
+            );
             $expired++;
         }
         return $expired;
     }
 
     /**
-     * Compares the module's active blocks with what it owns in Fastly (ACL entries and dictionary
-     * items marked "aisentinel:<id>"):
-     *  - an active block whose entry is gone (removed by hand in Fastly) is closed as revoked;
+     * Compares the module's active blocks with what it owns in each backend (entries marked
+     * "aisentinel:<id>"), for the configured backend and any other one that still has active blocks:
+     *  - an active block whose entry is gone (removed by hand in the backend) is closed as revoked;
      *  - an entry of the module whose block already ended (a failed removal) is removed;
      *  - an entry with the module's mark but no known block is only reported, never touched.
      *
      * @return array{checked: int, closed: int, removed: int, unknown: int}
-     * @throws FastlyException
+     * @throws LocalizedException
      */
     public function reconcile(): array
     {
         $summary = ['checked' => 0, 'closed' => 0, 'removed' => 0, 'unknown' => 0];
-        if (!$this->config->isFastlyBlockEnabled() || !$this->client->isConfigured()) {
+        if (!$this->config->isBlockEnabled()) {
             return $summary;
         }
-        $version = $this->client->getActiveVersion();
-        $aclId = $this->client->findAclId($version, $this->config->getFastlyBlocklistAcl());
-        if ($aclId !== null) {
-            $owned = $this->ownedMarks($this->client->listAclEntries($aclId), 'comment', 'id');
-            $summary = $this->sum($summary, $this->reconcileTarget(MitigationStorage::TARGET_FASTLY_ACL, $aclId, $owned));
-        }
-        $dictionaryId = $this->client->findDictionaryId($version, $this->config->getFastlyRulesDictionary());
-        if ($dictionaryId !== null) {
-            $owned = $this->ownedMarks($this->client->listDictionaryItems($dictionaryId), 'item_value', 'item_key');
-            $summary = $this->sum($summary, $this->reconcileTarget(MitigationStorage::TARGET_FASTLY_DICT, $dictionaryId, $owned));
+        foreach ($this->getBackendsToReconcile() as $backend) {
+            foreach ($backend->listEntries() as $list) {
+                $owned = $this->ownedMarks((array)$list['entries']);
+                $summary = $this->sum(
+                    $summary,
+                    $this->reconcileTarget($backend, (string)$list['target'], (string)$list['container_id'], $owned)
+                );
+            }
         }
         return $summary;
     }
 
     /**
-     * @param string $target
-     * @param string $containerId ACL or dictionary id.
-     * @param array $owned Entry id / item key by block id.
-     * @return array{checked: int, closed: int, removed: int, unknown: int}
-     * @throws FastlyException
+     * Returns the backends to reconcile: the configured one and those with active blocks.
+     *
+     * @return BlockBackendInterface[] The configured backend and those with active blocks, if configured.
+     * @throws LocalizedException
      */
-    private function reconcileTarget(string $target, string $containerId, array $owned): array
+    private function getBackendsToReconcile(): array
     {
+        $backends = [];
+        foreach ($this->backendPool->getAll() as $code => $backend) {
+            $hasBlocks = $this->storage->findAllActive($backend->getIpTarget()) !== []
+                || ($backend->getRuleTarget() !== null
+                    && $this->storage->findAllActive($backend->getRuleTarget()) !== []);
+            if ($backend->isConfigured() && ($hasBlocks || $code === $this->getBackend()->getCode())) {
+                $backends[] = $backend;
+            }
+        }
+        return $backends;
+    }
+
+    /**
+     * Reconciles the active blocks of a target with the module's entries in its backend list.
+     *
+     * @param BlockBackendInterface $backend
+     * @param string $target
+     * @param string $containerId List id in the backend.
+     * @param array $owned Entry id by block id.
+     * @return array{checked: int, closed: int, removed: int, unknown: int}
+     * @throws BlockBackendException
+     */
+    private function reconcileTarget(
+        BlockBackendInterface $backend,
+        string $target,
+        string $containerId,
+        array $owned
+    ): array {
         $summary = ['checked' => count($owned), 'closed' => 0, 'removed' => 0, 'unknown' => 0];
         foreach ($this->storage->findAllActive($target) as $block) {
             if (!isset($owned[(int)$block['mitigation_id']]) && $block['acl_id'] === $containerId) {
                 $this->storage->close((int)$block['mitigation_id'], MitigationStorage::STATUS_REVOKED, [
                     'revoked_at' => gmdate('Y-m-d H:i:s'),
-                    'revoked_by' => 'fastly (removed outside AI Sentinel)',
+                    'revoked_by' => sprintf('%s (removed outside AI Sentinel)', $backend->getCode()),
                 ]);
-                $this->audit('block.reconciled', sprintf('%s: it was removed from Fastly outside AI Sentinel', $block['value']), $block, AuditLogger::ACTOR_CRON);
+                $this->audit(
+                    'block.reconciled',
+                    sprintf('%s: it was removed from %s outside AI Sentinel', $block['value'], $backend->getLabel()),
+                    $block,
+                    AuditLogger::ACTOR_CRON
+                );
                 $summary['closed']++;
             }
         }
@@ -318,11 +469,27 @@ class BlockManager
         foreach ($owned as $mitigationId => $entryId) {
             $block = $blocks[$mitigationId] ?? null;
             if ($block === null) {
-                $this->logger->warning(sprintf('Fastly %s entry "%s" is marked as block #%d, which does not exist; left untouched.', $target, $entryId, $mitigationId));
+                $this->logger->warning(sprintf(
+                    '%s %s entry "%s" is marked as block #%d, which does not exist; left untouched.',
+                    $backend->getLabel(),
+                    $target,
+                    $entryId,
+                    $mitigationId
+                ));
                 $summary['unknown']++;
             } elseif ($block['status'] !== MitigationStorage::STATUS_ACTIVE) {
-                $this->deleteFromContainer($target, $containerId, (string)$entryId);
-                $this->audit('block.reconciled', sprintf('%s: leftover Fastly entry removed (block %s)', $block['value'], $block['status']), $block, AuditLogger::ACTOR_CRON);
+                $backend->remove($target, $containerId, (string)$entryId);
+                $this->audit(
+                    'block.reconciled',
+                    sprintf(
+                        '%s: leftover %s entry removed (block %s)',
+                        $block['value'],
+                        $backend->getLabel(),
+                        $block['status']
+                    ),
+                    $block,
+                    AuditLogger::ACTOR_CRON
+                );
                 $summary['removed']++;
             }
         }
@@ -330,13 +497,16 @@ class BlockManager
     }
 
     /**
+     * Reserves the block locally, writes it to the backend and marks it active.
+     *
+     * @param BlockBackendInterface $backend
      * @param array $data Block row data, with target, value, acl_id...
      * @param string $note Extra text for the audit.
-     * @param callable $write fn(int $mitigationId, string $mark): string Writes to Fastly, returns the entry id.
+     * @param callable $write fn(int $mitigationId, string $mark): string Writes to the backend, returns the entry id.
      * @return array
      * @throws LocalizedException
      */
-    private function reserveAndWrite(array $data, string $note, callable $write): array
+    private function reserveAndWrite(BlockBackendInterface $backend, array $data, string $note, callable $write): array
     {
         $data['repeat_count'] = $this->storage->countPrevious($data['target'], $data['value']) + 1;
         $mitigationId = $this->storage->reserve($data);
@@ -349,19 +519,45 @@ class BlockManager
             return $this->extend($existing, $data['expires_at'], $data['actor']);
         }
         // No expiry date in the mark: the block can be extended, and the module's record is the source of truth.
-        $mark = sprintf('%s%d alert #%s %s', self::COMMENT_PREFIX, $mitigationId, $data['alert_id'] ?? '-', gmdate('Y-m-d'));
+        $mark = sprintf(
+            '%s%d alert #%s %s',
+            self::COMMENT_PREFIX,
+            $mitigationId,
+            $data['alert_id'] ?? '-',
+            gmdate('Y-m-d')
+        );
         try {
             $entryId = $write($mitigationId, $mark);
-        } catch (FastlyException $exception) {
-            $this->storage->close($mitigationId, MitigationStorage::STATUS_FAILED, ['error_message' => $exception->getMessage()]);
-            $this->audit('block.failed', sprintf('Block of %s failed: %s', $data['value'], $exception->getMessage()), $data + ['mitigation_id' => $mitigationId], $data['actor']);
-            throw new LocalizedException(__('Fastly could not apply the block: %1', $exception->getMessage()));
+        } catch (BlockBackendException $exception) {
+            $this->storage->close(
+                $mitigationId,
+                MitigationStorage::STATUS_FAILED,
+                ['error_message' => $exception->getMessage()]
+            );
+            $this->audit(
+                'block.failed',
+                sprintf('Block of %s failed: %s', $data['value'], $exception->getMessage()),
+                $data + ['mitigation_id' => $mitigationId],
+                $data['actor']
+            );
+            throw new LocalizedException(__(
+                '%1 could not apply the block: %2',
+                $backend->getLabel(),
+                $exception->getMessage()
+            ));
         }
         $this->storage->update($mitigationId, ['status' => MitigationStorage::STATUS_ACTIVE, 'entry_id' => $entryId]);
         $block = (array)$this->storage->load($mitigationId);
         $this->audit(
             'block.applied',
-            sprintf('%s blocked in Fastly until %s UTC by %s%s', $data['value'], $data['expires_at'], $data['actor'], $note),
+            sprintf(
+                '%s blocked in %s until %s UTC by %s%s',
+                $data['value'],
+                $backend->getLabel(),
+                $data['expires_at'],
+                $data['actor'],
+                $note
+            ),
             $block,
             $data['actor']
         );
@@ -369,6 +565,8 @@ class BlockManager
     }
 
     /**
+     * Builds the common data of a block row, with its expiry date from the clamped TTL.
+     *
      * @param string $target
      * @param string $value
      * @param int $ttlHours
@@ -378,8 +576,15 @@ class BlockManager
      * @param string $origin
      * @return array
      */
-    private function baseData(string $target, string $value, int $ttlHours, ?int $alertId, string $reason, string $actor, string $origin): array
-    {
+    private function baseData(
+        string $target,
+        string $value,
+        int $ttlHours,
+        ?int $alertId,
+        string $reason,
+        string $actor,
+        string $origin
+    ): array {
         return [
             'alert_id' => $alertId,
             'target' => $target,
@@ -392,17 +597,59 @@ class BlockManager
     }
 
     /**
+     * Ensures blocking is enabled in the configuration.
+     *
      * @return void
      * @throws LocalizedException
      */
     private function assertEnabled(): void
     {
-        if (!$this->config->isFastlyBlockEnabled()) {
-            throw new LocalizedException(__('Blocking in Fastly is disabled in the configuration.'));
+        if (!$this->config->isBlockEnabled()) {
+            throw new LocalizedException(__('Blocking is disabled in the configuration.'));
         }
     }
 
     /**
+     * Ensures the backend can block rules and returns their target.
+     *
+     * @param BlockBackendInterface $backend
+     * @return string Target of the backend's rule blocks.
+     * @throws LocalizedException When it only blocks addresses.
+     */
+    private function assertRulesSupported(BlockBackendInterface $backend): string
+    {
+        $target = $backend->getRuleTarget();
+        if ($target === null) {
+            throw new LocalizedException(
+                __('%1 can only block addresses, not user agents, fingerprints or paths.', $backend->getLabel())
+            );
+        }
+        return $target;
+    }
+
+    /**
+     * Returns the backend that owns the target of the block.
+     *
+     * @param array $block
+     * @return BlockBackendInterface The backend that wrote the block (maybe not the configured one anymore).
+     * @throws LocalizedException
+     */
+    private function getBlockBackend(array $block): BlockBackendInterface
+    {
+        $backend = $this->backendPool->getByTarget((string)$block['target']);
+        if ($backend === null) {
+            throw new LocalizedException(__(
+                'No block backend handles the target "%1" of block #%2.',
+                $block['target'],
+                $block['mitigation_id']
+            ));
+        }
+        return $backend;
+    }
+
+    /**
+     * Runs the address safeguards, requiring confirmation for ranges and recent buyers.
+     *
      * @param array $target As returned by BlockSafeguards::normalize().
      * @param bool $confirmed
      * @return int Recent orders of the address (confirmed by the human if > 0).
@@ -417,6 +664,7 @@ class BlockManager
             $this->safeguards->assertRangeBlockable((string)$target['cidr']);
             if (!$confirmed) {
                 throw new BlockConfirmationRequiredException(__(
+                    // phpcs:ignore Generic.Files.LineLength.TooLong
                     '%1 is a whole network: every host in it is blocked and recent orders cannot be checked for a range. Confirm to block it anyway.',
                     $target['cidr']
                 ));
@@ -426,6 +674,7 @@ class BlockManager
         $orders = $this->safeguards->countRecentOrders($ip);
         if ($orders > 0 && !$confirmed) {
             throw new BlockConfirmationRequiredException(__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
                 '%1 placed %2 order(s) in the last %3 days: it may be a customer (or a shared office network). Confirm to block it anyway.',
                 $ip,
                 $orders,
@@ -436,6 +685,8 @@ class BlockManager
     }
 
     /**
+     * Extends an active block when the new expiry date is later, and returns the block.
+     *
      * @param array $block
      * @param string $expiresAt
      * @param string $actor
@@ -445,113 +696,56 @@ class BlockManager
     {
         if ($block['status'] === MitigationStorage::STATUS_ACTIVE && $expiresAt > $block['expires_at']) {
             $this->storage->update((int)$block['mitigation_id'], ['expires_at' => $expiresAt]);
-            $this->audit('block.extended', sprintf('%s: block extended until %s UTC by %s', $block['value'], $expiresAt, $actor), $block, $actor);
+            $this->audit(
+                'block.extended',
+                sprintf('%s: block extended until %s UTC by %s', $block['value'], $expiresAt, $actor),
+                $block,
+                $actor
+            );
         }
         return (array)$this->storage->load((int)$block['mitigation_id']);
     }
 
     /**
+     * Removes the entry of a block from its backend.
+     *
+     * @param BlockBackendInterface $backend
      * @param array $block
-     * @return bool False if it was already gone from Fastly.
-     * @throws FastlyException
+     * @return bool False if it was already gone from the backend.
+     * @throws BlockBackendException
      */
-    private function removeEntry(array $block): bool
+    private function removeEntry(BlockBackendInterface $backend, array $block): bool
     {
         if (empty($block['acl_id']) || empty($block['entry_id'])) {
             return false;
         }
-        return $this->deleteFromContainer((string)$block['target'], (string)$block['acl_id'], (string)$block['entry_id']);
+        return $backend->remove((string)$block['target'], (string)$block['acl_id'], (string)$block['entry_id']);
     }
 
     /**
-     * @param string $target
-     * @param string $containerId
-     * @param string $entryId ACL entry id or dictionary item key.
-     * @return bool False if it was already gone.
-     * @throws FastlyException
-     */
-    private function deleteFromContainer(string $target, string $containerId, string $entryId): bool
-    {
-        if ($target === MitigationStorage::TARGET_FASTLY_ACL) {
-            return $this->client->deleteAclEntry($containerId, $entryId);
-        }
-        try {
-            $this->client->deleteDictionaryItem($containerId, $entryId);
-        } catch (FastlyException $exception) {
-            // Deleting a key that is not there fails: that is fine, as long as it really is gone.
-            if (!in_array($exception->getHttpStatus(), [400, 404], true) || $this->dictionaryHasKey($containerId, $entryId)) {
-                throw $exception;
-            }
-            return false;
-        }
-        return true;
-    }
-
-    /**
-     * @param string $dictionaryId
-     * @param string $key
-     * @return bool
-     * @throws FastlyException
-     */
-    private function dictionaryHasKey(string $dictionaryId, string $key): bool
-    {
-        return in_array($key, array_column($this->client->listDictionaryItems($dictionaryId), 'item_key'), true);
-    }
-
-    /**
-     * @param array $target As returned by BlockSafeguards::normalize(); a range must not contain any allowlisted address.
-     * @param string|null $allowlistAclId
-     * @return void
-     * @throws LocalizedException
-     */
-    private function assertNotInFastlyAllowlist(array $target, ?string $allowlistAclId): void
-    {
-        if ($allowlistAclId === null) {
-            return;
-        }
-        try {
-            $entries = $this->client->listAclEntries($allowlistAclId);
-        } catch (FastlyException $exception) {
-            throw new LocalizedException(__('Could not read the Fastly allowlist: %1', $exception->getMessage()));
-        }
-        foreach ($entries as $entry) {
-            if (empty($entry['negated']) && $this->cidrMatcher->overlaps((string)$target['cidr'], $this->entryCidr($entry))) {
-                throw new LocalizedException(__(
-                    '%1 is in the Fastly allowlist ACL (or contains one of its addresses): it is never blocked.',
-                    $target['subnet'] !== null ? $target['cidr'] : $target['ip']
-                ));
-            }
-        }
-    }
-
-    /**
-     * @param array $entry Fastly ACL entry.
-     * @return string "ip" or "ip/subnet" ("" when the entry has no address: it never overlaps anything).
-     */
-    private function entryCidr(array $entry): string
-    {
-        $ip = (string)($entry['ip'] ?? '');
-        return $ip === '' || !isset($entry['subnet']) ? $ip : $ip . '/' . $entry['subnet'];
-    }
-
-    /**
-     * @param array[] $entries ACL entries or dictionary items.
-     * @param string $markField Field holding the "aisentinel:<id>" mark.
-     * @param string $idField Field identifying the entry (ACL entry id, dictionary item key).
+     * Maps the backend entries carrying the module's mark to their block ids.
+     *
+     * @param array[] $entries Backend entries: {id, mark}.
      * @return array Entry id by block id, for the entries written by this module.
      */
-    private function ownedMarks(array $entries, string $markField, string $idField): array
+    private function ownedMarks(array $entries): array
     {
         $owned = [];
         foreach ($entries as $entry) {
-            if (preg_match('/^' . preg_quote(self::COMMENT_PREFIX, '/') . '(\d+)\b/', (string)($entry[$markField] ?? ''), $matches)) {
-                $owned[(int)$matches[1]] = (string)($entry[$idField] ?? '');
+            if (preg_match(
+                '/^' . preg_quote(self::COMMENT_PREFIX, '/') . '(\d+)\b/',
+                (string)($entry['mark'] ?? ''),
+                $matches
+            )) {
+                $owned[(int)$matches[1]] = (string)($entry['id'] ?? '');
             }
         }
         return $owned;
     }
 
     /**
+     * Adds the counters of a reconciliation summary to another one.
+     *
      * @param array $summary
      * @param array $add
      * @return array
@@ -565,6 +759,8 @@ class BlockManager
     }
 
     /**
+     * Limits a TTL in hours to between one hour and the configured maximum.
+     *
      * @param int $ttlHours
      * @return int
      */
@@ -574,6 +770,8 @@ class BlockManager
     }
 
     /**
+     * Joins the details of the failed backend checks that apply to the scope.
+     *
      * @param array $preflight
      * @param string $scope "ip" or "rules".
      * @return string
@@ -582,12 +780,15 @@ class BlockManager
     {
         $failed = array_filter(
             $preflight['checks'],
-            static fn(array $check): bool => !$check['ok'] && in_array($check['scope'] ?? 'common', ['common', $scope], true)
+            static fn(array $check): bool => !$check['ok']
+                && in_array($check['scope'] ?? 'common', ['common', $scope], true)
         );
         return implode(' ', array_map(static fn(array $check): string => $check['detail'], $failed));
     }
 
     /**
+     * Writes an audit log entry about a block.
+     *
      * @param string $action
      * @param string $message
      * @param array $block
@@ -601,7 +802,11 @@ class BlockManager
             $message,
             AuditLogger::ENTITY_MITIGATION,
             isset($block['mitigation_id']) ? (int)$block['mitigation_id'] : null,
-            ['alert_id' => $block['alert_id'] ?? null, 'value' => $block['value'] ?? null, 'expires_at' => $block['expires_at'] ?? null],
+            [
+                'alert_id' => $block['alert_id'] ?? null,
+                'value' => $block['value'] ?? null,
+                'expires_at' => $block['expires_at'] ?? null,
+            ],
             mb_substr($actor, 0, 128)
         );
     }

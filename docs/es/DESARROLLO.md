@@ -15,6 +15,7 @@ SPDX-License-Identifier: OSL-3.0
 - [Añadir una regla](#añadir-una-regla)
 - [Añadir un proveedor de IA](#añadir-un-proveedor-de-ia)
 - [Añadir una plataforma de mitigación](#añadir-una-plataforma-de-mitigación)
+- [Añadir un backend de bloqueo](#añadir-un-backend-de-bloqueo)
 - [Añadir un verificador del bloqueo automático](#añadir-un-verificador-del-bloqueo-automático)
 - [Cambiar el prompt](#cambiar-el-prompt)
 - [Limitaciones conocidas](#limitaciones-conocidas)
@@ -45,7 +46,8 @@ Model\Processing\EventProcessor          reserva el evento (atómico), una sola 
     Model\Notification\AlertNotifier     email en el momento o resumen
 
 Model\Mitigation\MitigationAdvisor       tipo de mitigación por sujeto → PlaybookPool (ficha y email)
-Model\Mitigation\BlockManager            bloqueo/desbloqueo en Fastly (BlockSafeguards, Fastly\Preflight, FastlyClient)
+Model\Mitigation\BlockManager            bloqueo/desbloqueo (BlockSafeguards) → Backend\BlockBackendPool → backend activo
+                                         (Fastly, nginx, Cloudflare o uno de un módulo de extensión)
 ```
 
 Si algo falla en el seguimiento, se reintenta con el cron de rescate (`Cron\ProcessPendingEvents`). Tanto el evento
@@ -55,10 +57,12 @@ coincidir sin procesar dos veces.
 | Carpeta                              | Contenido                                                                    |
 | ------------------------------------ | ---------------------------------------------------------------------------- |
 | `Api/`                               | Interfaces de los puntos de extensión y DTOs normalizados                    |
-| `Model/Source/`                      | Pool de fuentes y adaptador New Relic (que también sirve la fuente genérica) |
+| `Model/Source/`                      | Pool de fuentes y adaptadores New Relic (también la genérica), Grafana y Kibana |
 | `Model/Analysis/`                    | Nivel base, evidencia, reglas y presentación de hallazgos                    |
 | `Model/Ai/`, `Model/Llm/`            | Prompt, validación del veredicto, enmascarado de IPs y proveedores HTTP      |
-| `Model/Mitigation/`, `Model/Fastly/` | Guías por plataforma, salvaguardas, bloqueos y cliente de Fastly             |
+| `Model/Mitigation/`                  | Guías por plataforma, salvaguardas, bloqueos y backends (`Backend/`)         |
+| `Model/Fastly/`, `Model/Cloudflare/` | Clientes de API de los backends del borde                                    |
+| `Model/Verifier/`                    | Verificadores del bloqueo automático en Loki y Elasticsearch / OpenSearch    |
 | `Model/AutoBlock/`                   | Política y ejecución del bloqueo automático                                  |
 | `Model/Storage/`                     | Acceso a las tablas (SQL con condiciones atómicas donde hay concurrencia)    |
 | `Helper/Config.php`                  | Toda la configuración, con validación y valores seguros por defecto          |
@@ -102,6 +106,8 @@ y añada sus elementos en su `etc/di.xml` **global** (los argumentos de tipo arr
 | Proveedor de IA                    | `Api\LlmProviderInterface`                                   | `Model\Llm\ProviderPool` → `providers`                |
 | Plataforma de mitigación           | `Api\MitigationPlaybookInterface`                            | `Model\Mitigation\PlaybookPool` → `playbooks`         |
 | Verificador del bloqueo automático | `Api\AutoBlockVerifierInterface` (`supports()` + `verify()`) | `Model\AutoBlock\AutoBlockPolicy` → `verifiers`       |
+| Backend de bloqueo                 | `Api\BlockBackendInterface`                                  | `Model\Mitigation\Backend\BlockBackendPool` → `backends` |
+| Comprobación del doctor            | `Api\EnvironmentCheckInterface`                              | `Model\Doctor\CheckPool` → `checks`                     |
 
 En todos, **el nombre del `item` es el código** del elemento: es el que se guarda en base de datos y se usa en la
 configuración. Tras añadir o cambiar elementos: `bin/magento setup:upgrade` (si el módulo es nuevo) y
@@ -280,6 +286,58 @@ plataforma no tiene una forma razonable de aplicar ese tipo, `steps` va vacío y
 
 Registrarla en `Model\Mitigation\PlaybookPool` → `playbooks`: aparece sola en _Plataforma de borde_.
 
+## Añadir un backend de bloqueo
+
+Un backend ejecuta los bloqueos (en un clic, CLI y automáticos) donde el proyecto los aplica: un borde (Fastly,
+Cloudflare, Akamai, AWS WAF...) o un servidor web (nginx, Apache...). **Solo lee y escribe su lista**: las
+salvaguardas, la allowlist del módulo, los pedidos recientes, la duración, el registro en
+`magelion_aisentinel_mitigation`, la auditoría, la caducidad y la conciliación las hace `BlockManager`, igual para
+todos. Implementar `Api\BlockBackendInterface`:
+
+| Método                                          | Qué hace                                                                                                         |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `getCode()` / `getLabel()`                      | Código (el del `item`, el que se guarda en la configuración) y nombre legible para los mensajes                  |
+| `isConfigured()`                                | Si tiene credenciales / ajustes, sin llamadas remotas                                                            |
+| `getIpTarget()` / `getRuleTarget()`             | Valor de `target` guardado en cada bloqueo (p. ej. `akamai_netlist`); `getRuleTarget()` `null` si no hay reglas  |
+| `check(bool $useCache)` / `getCachedCheck()`    | Comprueba, solo leyendo, que un bloqueo escrito ahora bloquearía de verdad (credenciales, lista, **que algo la lee**). Ver `CheckResult` y `CheckCache` |
+| `assertAddressAllowed()`                        | Protección propia del backend (p. ej. su allowlist); lanza `LocalizedException` para rechazar                     |
+| `getContainer($scope, $check)`                  | Nombre e id de la lista donde van las IPs o las reglas                                                           |
+| `addAddress()` / `addRule()`                    | Añade la entrada **con la marca** que recibe (`aisentinel:<id> ...`) y devuelve su id                             |
+| `remove($target, $containerId, $entryId)`       | Quita una entrada; `false` si ya no estaba                                                                       |
+| `listEntries()`                                 | Todas las entradas de sus listas (`{id, mark}`), para la conciliación                                             |
+
+Registrarlo desde el módulo del proyecto:
+
+```xml
+<type name="MageLion\AiSentinel\Model\Mitigation\Backend\BlockBackendPool">
+    <arguments>
+        <argument name="backends" xsi:type="array">
+            <item name="akamai" xsi:type="object">Vendor\AiSentinelExtension\Model\AkamaiBackend</item>
+        </argument>
+    </arguments>
+</type>
+```
+
+Aparece solo en _Bloqueo en un clic → Backend de bloqueo_ y en `block:check --backend=akamai`. Reglas a respetar:
+
+- **Solo toca lo suyo**: modificar o borrar únicamente entradas con la marca `aisentinel:`.
+- **Errores** como `Exception\BlockBackendException` (el mensaje se muestra al usuario: sin secretos).
+- **`check()` debe fallar si nada aplica la lista** (como el VCL en Fastly, la regla WAF en Cloudflare o el
+  `.applied` en nginx): un bloqueo que no bloquea es peor que ninguno, porque da falsa seguridad.
+- Un `target` por tipo de lista y **distinto del de otros backends**: `BlockManager` lo usa para quitar cada bloqueo
+  del backend donde se aplicó aunque después se cambie de backend.
+- Credenciales cifradas (`Magento\Config\Model\Config\Backend\Encrypted`) y URL de la API configurable (dobles de
+  prueba).
+
+`Model\Mitigation\Backend\NginxBackend` (fichero local), `CloudflareBackend` (API con operaciones asíncronas) y
+`FastlyBackend` (IPs y reglas) son los ejemplos.
+
+`magelion:aisentinel:doctor` informa del nuevo backend sin código adicional (reutiliza `check()`). Para cualquier
+otra cosa que necesite el entorno (una cabecera de la CDN, un sidecar, un servicio externo), un módulo puede añadir
+su propia sección al informe: una clase que implemente `Api\EnvironmentCheckInterface` (`run(bool $network)`
+devuelve líneas `Model\Doctor\CheckResult` con estado `ok`, `info`, `warn`, `fail` o `unsupported`; solo lectura y
+sin llamadas de red cuando `$network` es false) registrada en el argumento `checks` de `Model\Doctor\CheckPool`.
+
 ## Añadir un verificador del bloqueo automático
 
 Un verificador confirma, por un canal independiente del webhook, que el tráfico de una IP existe de verdad antes de
@@ -313,6 +371,13 @@ motivo del rechazo, y **tiene que fallar cerrado**: si no puede responder, recha
 persona. Nunca meter en la consulta el valor del sujeto sin volver a validarlo (IP canónica entre comillas).
 `Model\Source\NewRelic\NerdGraphVerifier` es el ejemplo.
 
+Para un backend de logs, extender `Model\Verifier\AbstractLogVerifier`: ya resuelve `supports()` (activado y fuente
+elegida), la validación de la IP, el mínimo de peticiones, los mensajes, el log de fallos y el cliente HTTP
+(timeouts, sin redirecciones, errores → excepción). Solo hay que implementar `getBackendName()`,
+`getConfigurationError()` y `countRequests(string $ip)`, con una clase de configuración que extienda
+`Model\Verifier\AbstractVerifierConfig` (grupo propio, `sources`, `url`, `auth_type`, `min_requests`...).
+`Model\Verifier\Loki\LokiVerifier` y `Model\Verifier\Elasticsearch\ElasticsearchVerifier` son los ejemplos.
+
 ## Cambiar el prompt
 
 El prompt está en `Model\Ai\PromptBuilder` y el esquema del veredicto en el mismo sitio y en `VerdictValidator`.
@@ -327,9 +392,10 @@ El prompt está en `Model\Ai\PromptBuilder` y el esquema del veredicto en el mis
 
 ## Limitaciones conocidas
 
-- **El bloqueo en un clic y el automático solo existen para Fastly** (Edge ACL y Edge Dictionary por API). Las demás
-  plataformas tienen guía de mitigación, pero no ejecución. Otra plataforma requeriría una abstracción del cliente
-  de bloqueo, hoy acoplado a `Model\Fastly`.
+- **El bloqueo en un clic y el automático existen para Fastly, nginx y Cloudflare**; las demás plataformas tienen
+  guía de mitigación y pueden añadir su backend desde un módulo de extensión. Solo Fastly bloquea reglas (user agent,
+  bot, huella, ruta); nginx y Cloudflare, solo IPs.
+- **nginx no bloquea lo que sirve una caché delante** (Varnish, CDN): esas respuestas nunca llegan a nginx.
 - La configuración es solo global.
 - Las reglas son deterministas y solo suben niveles. La IA solo decide el tipo de mitigación y el bloqueo automático,
   nunca el nivel ni los emails.
@@ -350,12 +416,19 @@ servidor local que imite su respuesta (p. ej. un script PHP con `php -S` dentro 
 | Servicio        | Dónde se cambia la URL                               |
 | --------------- | ---------------------------------------------------- |
 | Fastly          | _Bloqueo en Fastly → URL de la API_                  |
+| Cloudflare      | _Bloqueo en Cloudflare → URL de la API_              |
+| Loki            | _Verificación en Loki → URL_                         |
+| Elasticsearch   | _Verificación en Elasticsearch → URL_                |
 | NerdGraph       | _Verificación en New Relic → NerdGraph URL Override_ |
 | Proveedor de IA | _Análisis con IA → URL base_                         |
 
 Así se prueban, sin tocar servicios reales, la comprobación previa, el bloqueo y el desbloqueo, la caducidad, la
 conciliación, el fallo cerrado del verificador y las respuestas inválidas o truncadas de la IA. Para los emails, usar
 un capturador SMTP local (p. ej. MailHog).
+
+![Bandeja de MailHog](../img/mailhog-inbox.png)
+
+*Email de alerta capturado por MailHog durante una prueba local.*
 
 **Calidad**: ejecutar PHPCS con el estándar elegido y PHPStan a nivel 5. Desde la raíz de Magento,
 usar la ruta real del módulo en `MODULE_DIR` y el estándar instalado en `PHPCS_STANDARD`:

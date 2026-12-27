@@ -22,16 +22,22 @@ use MageLion\AiSentinel\Model\Analysis\Finding;
 interface RuleInterface
 {
     /**
+     * Returns the stable code of the rule.
+     *
      * @return string Stable code, stored with every finding (e.g. "secret_probe").
      */
     public function getCode(): string;
 
     /**
+     * Returns the human-readable name of the rule.
+     *
      * @return string Human-readable name for the admin and the emails.
      */
     public function getLabel(): string;
 
     /**
+     * Evaluates the evidence and returns the findings for the matched subjects.
+     *
      * @param Evidence $evidence
      * @param array[] $subjects Subjects of the alert, each one with "type" and "value".
      * @return Finding[] Empty when nothing matched or the rule is disabled.

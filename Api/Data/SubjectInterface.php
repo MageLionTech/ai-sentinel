@@ -21,11 +21,15 @@ interface SubjectInterface
     public const TYPE_USER_AGENT = 'user_agent';
 
     /**
+     * Returns the kind of subject.
+     *
      * @return string One of the TYPE_* constants.
      */
     public function getType(): string;
 
     /**
+     * Returns the normalized subject value.
+     *
      * @return string Normalized value (canonical IP, lowercase fingerprint, trimmed user agent).
      */
     public function getValue(): string;

@@ -24,6 +24,8 @@ class ProviderPool
     }
 
     /**
+     * Returns the provider registered with the given code, or null.
+     *
      * @param string $code
      * @return LlmProviderInterface|null
      */
@@ -34,10 +36,15 @@ class ProviderPool
     }
 
     /**
+     * Returns the codes of the valid registered providers.
+     *
      * @return string[] Codes of the registered providers.
      */
     public function getCodes(): array
     {
-        return array_keys(array_filter($this->providers, static fn($provider): bool => $provider instanceof LlmProviderInterface));
+        return array_keys(array_filter(
+            $this->providers,
+            static fn($provider): bool => $provider instanceof LlmProviderInterface
+        ));
     }
 }

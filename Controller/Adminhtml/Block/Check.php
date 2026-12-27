@@ -9,7 +9,8 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Controller\Adminhtml\Block;
 
-use MageLion\AiSentinel\Model\Fastly\Preflight;
+use MageLion\AiSentinel\Model\Mitigation\Backend\BlockBackendPool;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
 use Magento\Framework\App\Action\HttpGetActionInterface;
@@ -17,7 +18,7 @@ use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\ResultInterface;
 
 /**
- * Re-checks the Fastly connection and setup now (read-only calls) and refreshes the cached result
+ * Re-checks the configured block backend (connection and setup) now (read-only calls) and refreshes the cached result
  * the alert pages use to decide whether to offer the block button.
  */
 class Check extends Action implements HttpGetActionInterface, HttpPostActionInterface
@@ -26,24 +27,35 @@ class Check extends Action implements HttpGetActionInterface, HttpPostActionInte
 
     /**
      * @param Context $context
-     * @param Preflight $preflight
+     * @param BlockBackendPool $blockBackendPool
      */
     public function __construct(
         Context $context,
-        private readonly Preflight $preflight
+        private readonly BlockBackendPool $blockBackendPool
     ) {
         parent::__construct($context);
     }
 
     /**
+     * Checks the active block backend, reports each check as a message and redirects back.
+     *
      * @return ResultInterface
      */
     public function execute(): ResultInterface
     {
-        $result = $this->preflight->check(false);
+        try {
+            $backend = $this->blockBackendPool->getActive();
+            $result = $backend->check(false);
+        } catch (LocalizedException $exception) {
+            $this->messageManager->addErrorMessage($exception->getMessage());
+            $result = ['checks' => []];
+            $backend = null;
+        }
         foreach ($result['checks'] as $check) {
-            $message = __('%1: %2', $check['label'], $check['detail']);
-            $check['ok'] ? $this->messageManager->addSuccessMessage($message) : $this->messageManager->addErrorMessage($message);
+            $message = __('%1 - %2: %3', $backend?->getLabel(), $check['label'], $check['detail']);
+            $check['ok']
+                ? $this->messageManager->addSuccessMessage($message)
+                : $this->messageManager->addErrorMessage($message);
         }
         $alertId = (int)$this->getRequest()->getParam('alert_id');
         return $alertId

@@ -51,7 +51,16 @@ class Source implements InboundSourceInterface
      * "firing"/"resolved", Elastic "active"/"recovered"...).
      */
     private const CLOSED_STATES = ['CLOSED', 'RESOLVED', 'RECOVERED', 'OK'];
-    private const OPEN_STATES = ['CREATED', 'ACTIVATED', 'ACKNOWLEDGED', 'OPEN', 'FIRING', 'ACTIVE', 'TRIGGERED', 'ALERT'];
+    private const OPEN_STATES = [
+        'CREATED',
+        'ACTIVATED',
+        'ACKNOWLEDGED',
+        'OPEN',
+        'FIRING',
+        'ACTIVE',
+        'TRIGGERED',
+        'ALERT',
+    ];
 
     /**
      * Payload keys copied (sanitized) into the alert context: the workflow enrichments and anything
@@ -152,6 +161,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Returns when the issue closed, only for a closed notification.
+     *
      * @param array $payload
      * @param string $state
      * @return string|null On a "closed" notification, "updated_at" is when the issue closed.
@@ -192,6 +203,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Collects the IP, JA3, JA4 and user agent subjects of the payload.
+     *
      * @param array $payload
      * @param int $invalidValues Incremented per value that is present but malformed.
      * @return SubjectInterface[]
@@ -217,6 +230,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Copies the sanitized, non-empty context keys of the payload.
+     *
      * @param array $payload
      * @return array
      */
@@ -233,6 +248,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Returns the issue id, from "issue_id" or else from the issue link.
+     *
      * @param array $payload
      * @return string
      * @throws InvalidPayloadException
@@ -248,10 +265,14 @@ class Source implements InboundSourceInterface
         if ($url !== null && preg_match(self::ISSUE_URL_ID_PATTERN, $url, $matches)) {
             return strtolower($matches[1]);
         }
-        throw new InvalidPayloadException(__('The payload has no issue id ("issue_id" or an "issue_url" containing it).'));
+        throw new InvalidPayloadException(
+            __('The payload has no issue id ("issue_id" or an "issue_url" containing it).')
+        );
     }
 
     /**
+     * Maps the payload state to an open or closed alert state.
+     *
      * @param array $payload
      * @return string
      * @throws InvalidPayloadException
@@ -272,6 +293,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Returns the priority when it is one of the known New Relic priorities.
+     *
      * @param mixed $value
      * @return string|null
      */
@@ -282,6 +305,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Returns the issue link when it is a valid http(s) URL.
+     *
      * @param mixed $value
      * @return string|null Only http(s) links are kept, so the admin never renders another scheme as a link.
      */
@@ -295,6 +320,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Converts an epoch or date string to a UTC timestamp within the storable range.
+     *
      * @param mixed $value Epoch seconds/milliseconds or any date string.
      * @return string|null "Y-m-d H:i:s" UTC.
      */
@@ -324,6 +351,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Collects the distinct valid IPs of the value.
+     *
      * @param mixed $value
      * @param int $invalidValues Incremented per value that is present but not an IP.
      * @return SubjectInterface[]
@@ -343,6 +372,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Collects the distinct values matching the pattern as subjects of the given type.
+     *
      * @param mixed $value
      * @param string $type
      * @param string $pattern Matched against the lowercase value.
@@ -364,6 +395,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Collects the distinct sanitized user agents of the value.
+     *
      * @param mixed $value
      * @return SubjectInterface[]
      */
@@ -380,6 +413,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Returns the value as a list of non-empty strings.
+     *
      * @param mixed $value String, list of scalars, "N/A" or null.
      * @return string[] Non-empty string values; "N/A" and non-scalars dropped.
      */
@@ -400,6 +435,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Returns the first value of the list, sanitized and truncated.
+     *
      * @param mixed $value
      * @param int $maxLength
      * @return string|null
@@ -415,6 +452,8 @@ class Source implements InboundSourceInterface
     }
 
     /**
+     * Tells whether the value is the "N/A" empty marker.
+     *
      * @param mixed $value
      * @return bool
      */

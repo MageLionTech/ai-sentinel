@@ -20,12 +20,16 @@ namespace MageLion\AiSentinel\Api;
 interface AutoBlockVerifierInterface
 {
     /**
+     * Tells whether this verifier can check the alerts of the given alert's source.
+     *
      * @param array $alert Alert row.
      * @return bool Whether this verifier can check the alerts of that source (and is configured to).
      */
     public function supports(array $alert): bool;
 
     /**
+     * Checks whether the subject of the alert may be blocked automatically.
+     *
      * @param array $alert Alert row.
      * @param array $subject Subject row (an IP).
      * @return string|null Why the address must not be blocked automatically, or null to allow it.

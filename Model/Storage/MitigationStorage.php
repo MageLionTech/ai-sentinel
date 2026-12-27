@@ -15,7 +15,7 @@ use Magento\Framework\DB\Adapter\DuplicateException;
 
 /**
  * Persistence of edge blocks. A block reserves its address with active_key (unique) before anything
- * is written to Fastly, and releases it when it ends.
+ * is written to the block backend, and releases it when it ends.
  */
 class MitigationStorage
 {
@@ -42,6 +42,8 @@ class MitigationStorage
     }
 
     /**
+     * Inserts a pending block, reserving its value against concurrent blocks.
+     *
      * @param array $data Must include target and value.
      * @return int|null New id, or null if the address already has a pending or active block.
      */
@@ -64,6 +66,8 @@ class MitigationStorage
     }
 
     /**
+     * Updates a block record.
+     *
      * @param int $mitigationId
      * @param array $data
      * @return void
@@ -91,6 +95,8 @@ class MitigationStorage
     }
 
     /**
+     * Loads a block record by id.
+     *
      * @param int $mitigationId
      * @return array|null
      */
@@ -103,6 +109,8 @@ class MitigationStorage
     }
 
     /**
+     * Returns the pending or active block of a value.
+     *
      * @param string $target
      * @param string $value
      * @return array|null The pending or active block of the address.
@@ -116,6 +124,8 @@ class MitigationStorage
     }
 
     /**
+     * Counts the previous blocks of a value.
+     *
      * @param string $target
      * @param string $value
      * @return int Blocks this address had before (any status except failed).
@@ -148,6 +158,8 @@ class MitigationStorage
     }
 
     /**
+     * Counts the automatic blocks created in the last seconds with the given statuses.
+     *
      * @param string[] $statuses
      * @param int $seconds
      * @return int Automatic blocks (or simulations) created in the last $seconds with those statuses.
@@ -165,6 +177,8 @@ class MitigationStorage
     }
 
     /**
+     * Returns a recent dry-run decision for a value.
+     *
      * @param string $target
      * @param string $value
      * @param int $seconds
@@ -186,6 +200,8 @@ class MitigationStorage
     }
 
     /**
+     * Returns the active blocks whose time is up.
+     *
      * @param int $limit
      * @return array[] Active blocks whose time is up.
      */
@@ -203,6 +219,8 @@ class MitigationStorage
     }
 
     /**
+     * Returns the active blocks of a target.
+     *
      * @param string $target
      * @return array[] Active blocks of a target.
      */
@@ -218,6 +236,8 @@ class MitigationStorage
     }
 
     /**
+     * Loads block records by id.
+     *
      * @param int[] $ids
      * @return array[] Rows by id.
      */
@@ -227,11 +247,15 @@ class MitigationStorage
             return [];
         }
         $connection = $this->getConnection();
-        $rows = $connection->fetchAll($connection->select()->from($this->getTable())->where('mitigation_id IN (?)', $ids));
+        $rows = $connection->fetchAll(
+            $connection->select()->from($this->getTable())->where('mitigation_id IN (?)', $ids)
+        );
         return array_column($rows, null, 'mitigation_id');
     }
 
     /**
+     * Returns the blocks of a value, most recent first.
+     *
      * @param string $value
      * @return array[] Blocks of an address, most recent first.
      */
@@ -244,6 +268,8 @@ class MitigationStorage
     }
 
     /**
+     * Builds the unique key that reserves a value while its block is pending or active.
+     *
      * @param string $target
      * @param string $value
      * @return string
@@ -254,6 +280,8 @@ class MitigationStorage
     }
 
     /**
+     * Returns the database connection.
+     *
      * @return AdapterInterface
      */
     private function getConnection(): AdapterInterface
@@ -262,6 +290,8 @@ class MitigationStorage
     }
 
     /**
+     * Returns the name of the mitigation table.
+     *
      * @return string
      */
     private function getTable(): string

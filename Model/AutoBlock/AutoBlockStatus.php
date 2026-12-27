@@ -9,12 +9,15 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Model\AutoBlock;
 
+// phpcs:disable Magento2.Functions.StaticFunction -- pure helpers of a value object, never intercepted
 /**
  * Labels of the automatic blocking decision of a subject.
  */
 class AutoBlockStatus
 {
     /**
+     * Returns the translated label of an automatic block status.
+     *
      * @param string|null $status One of the AutoBlocker::STATUS_* constants.
      * @return string Translated label.
      */

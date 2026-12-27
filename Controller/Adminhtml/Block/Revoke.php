@@ -17,7 +17,7 @@ use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Exception\LocalizedException;
 
 /**
- * Removes one block from Fastly (POST with form key), from the alert detail.
+ * Removes one block from its block backend (POST with form key), from the alert detail.
  */
 class Revoke extends Action implements HttpPostActionInterface
 {
@@ -35,6 +35,8 @@ class Revoke extends Action implements HttpPostActionInterface
     }
 
     /**
+     * Removes a block and redirects back to the alert or the block list.
+     *
      * @return ResultInterface
      */
     public function execute(): ResultInterface

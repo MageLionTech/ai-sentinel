@@ -24,16 +24,22 @@ use MageLion\AiSentinel\Exception\InvalidPayloadException;
 interface InboundSourceInterface
 {
     /**
+     * Returns the code of the source.
+     *
      * @return string Code the source is registered under; also the "source" segment of the webhook URL.
      */
     public function getCode(): string;
 
     /**
+     * Returns the display name of the source.
+     *
      * @return string Human-readable name for admin grids.
      */
     public function getLabel(): string;
 
     /**
+     * Converts a raw webhook payload into a normalized alert.
+     *
      * @param array $payload Decoded JSON body, exactly as received.
      * @return NormalizedAlertInterface
      * @throws InvalidPayloadException When the payload lacks what is needed to identify the alert.

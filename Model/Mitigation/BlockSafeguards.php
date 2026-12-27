@@ -82,6 +82,8 @@ class BlockSafeguards
     }
 
     /**
+     * Validates an IP or CIDR as a block target and returns its canonical parts.
+     *
      * @param string $address IP or CIDR.
      * @return array{cidr: string, ip: string, subnet: int|null, ipv6: bool} "subnet" is null for a
      *     single address.
@@ -97,7 +99,10 @@ class BlockSafeguards
         $ipv6 = str_contains($ip, ':');
         $prefix = $prefix === '' ? ($ipv6 ? 128 : 32) : (int)$prefix;
         if ((!$ipv6 && $prefix !== 32) || ($ipv6 && !in_array($prefix, [64, 128], true))) {
-            throw new LocalizedException(__('Only single addresses (or an IPv6 /64) can be blocked, not "%1".', $address));
+            throw new LocalizedException(__(
+                'Only single addresses (or an IPv6 /64) can be blocked, not "%1".',
+                $address
+            ));
         }
         $single = ($ipv6 && $prefix === 128) || (!$ipv6 && $prefix === 32);
         if (!$single) {
@@ -113,6 +118,8 @@ class BlockSafeguards
     }
 
     /**
+     * Refuses internal addresses and addresses in the allowlist.
+     *
      * @param string $ip
      * @return void
      * @throws LocalizedException When the address must never be blocked.
@@ -140,11 +147,16 @@ class BlockSafeguards
             throw new LocalizedException(__('%1 contains private or internal addresses: it is never blocked.', $cidr));
         }
         if ($this->cidrMatcher->overlapsAny($cidr, $this->config->getBlockAllowlist())) {
-            throw new LocalizedException(__('%1 contains an address of the AI Sentinel allowlist: it is never blocked.', $cidr));
+            throw new LocalizedException(__(
+                '%1 contains an address of the AI Sentinel allowlist: it is never blocked.',
+                $cidr
+            ));
         }
     }
 
     /**
+     * Validates a block rule and builds its dictionary key.
+     *
      * @param string $kind One of the BlockRule constants.
      * @param string $value As given (user agent, token, fingerprint or path).
      * @return array{kind: string, key: string, value: string} Normalized rule and dictionary key.
@@ -155,36 +167,54 @@ class BlockSafeguards
         $value = $this->normalizeRuleValue($kind, $value);
         $key = $kind . ':' . $value;
         if (strlen($key) > self::MAX_KEY_LENGTH) {
-            throw new LocalizedException(__('The value is too long for a Fastly dictionary key: block the bot name instead of the whole user agent.'));
+            throw new LocalizedException(__(
+                'The value is too long for a Fastly dictionary key: block the bot name instead of the whole user agent.'
+            ));
         }
         return ['kind' => $kind, 'key' => $key, 'value' => $value];
     }
 
     /**
+     * Returns the warning a human must confirm before applying a rule, if any.
+     *
      * @param array $rule As returned by normalizeRule().
      * @return string|null Why a human must confirm this rule, if so.
      */
     public function getRuleWarning(array $rule): ?string
     {
         if ($rule['kind'] === BlockRule::USER_AGENT_TOKEN && in_array($rule['value'], self::CONFIRM_TOKENS, true)) {
-            return (string)__('"%1" is a search engine or link-preview bot: blocking it can hurt SEO or shared links.', $rule['value']);
+            return (string)__(
+                '"%1" is a search engine or link-preview bot: blocking it can hurt SEO or shared links.',
+                $rule['value']
+            );
         }
         if ($rule['kind'] === BlockRule::USER_AGENT_TOKEN && $this->looksLikeLibrary($rule['value'])) {
-            return (string)__('"%1" is an HTTP library or SDK name: integrations and monitoring tools of the store may use it.', $rule['value']);
+            return (string)__(
+                '"%1" is an HTTP library or SDK name: integrations and monitoring tools of the store may use it.',
+                $rule['value']
+            );
         }
         if ($rule['kind'] === BlockRule::USER_AGENT && $rule['value'] === '') {
-            return (string)__('This blocks every request without a user agent: health checks and server-to-server integrations often send none.');
+            return (string)__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
+                'This blocks every request without a user agent: health checks and server-to-server integrations often send none.'
+            );
         }
         if ($rule['kind'] === BlockRule::USER_AGENT && $this->looksLikeBrowser($rule['value'])) {
             return (string)__('This is a regular browser user agent: thousands of legitimate customers may share it.');
         }
         if (in_array($rule['kind'], [BlockRule::JA3, BlockRule::JA4], true)) {
-            return (string)__('TLS fingerprints are shared by every client using the same software (browsers, apps, libraries): check first that legitimate customers do not use it.');
+            return (string)__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
+                'TLS fingerprints are shared by every client using the same software (browsers, apps, libraries): check first that legitimate customers do not use it.'
+            );
         }
         return null;
     }
 
     /**
+     * Normalizes and validates a rule value according to its kind.
+     *
      * @param string $kind
      * @param string $value
      * @return string
@@ -204,6 +234,8 @@ class BlockSafeguards
     }
 
     /**
+     * Checks whether a user agent claims to be a search engine or link-preview bot.
+     *
      * @param string|null $userAgent
      * @return bool Whether the traffic claims to be a search engine or link-preview bot.
      */
@@ -213,6 +245,8 @@ class BlockSafeguards
     }
 
     /**
+     * Validates a bot name, refusing tokens present in every browser.
+     *
      * @param string $value
      * @return string
      * @throws LocalizedException
@@ -221,15 +255,23 @@ class BlockSafeguards
     {
         $token = strtolower(trim($value));
         if (!preg_match(BlockRule::TOKEN_PATTERN, $token)) {
-            throw new LocalizedException(__('"%1" is not a valid bot name (letters, digits, ".", "_" or "-", 3 to 64 characters).', $value));
+            throw new LocalizedException(__(
+                '"%1" is not a valid bot name (letters, digits, ".", "_" or "-", 3 to 64 characters).',
+                $value
+            ));
         }
         if (in_array($token, BlockRule::NEVER_BLOCK_TOKENS, true)) {
-            throw new LocalizedException(__('"%1" appears in every browser user agent: blocking it would block everyone.', $token));
+            throw new LocalizedException(__(
+                '"%1" appears in every browser user agent: blocking it would block everyone.',
+                $token
+            ));
         }
         return $token;
     }
 
     /**
+     * Lowercases a fingerprint value and checks it against its pattern.
+     *
      * @param string $value
      * @param string $pattern
      * @param string $kind
@@ -245,6 +287,8 @@ class BlockSafeguards
     }
 
     /**
+     * Validates a path rule, refusing paths vital to the store.
+     *
      * @param string $value
      * @return string
      * @throws LocalizedException
@@ -256,7 +300,10 @@ class BlockSafeguards
             throw new LocalizedException(__('"%1" is a vital part of the store: it is never blocked.', $path));
         }
         if (!preg_match('#^/[A-Za-z0-9._~/-]{1,200}$#', $path)) {
-            throw new LocalizedException(__('"%1" is not a valid path (it must start with "/" and contain only letters, digits and . _ ~ / -).', $value));
+            throw new LocalizedException(__(
+                '"%1" is not a valid path (it must start with "/" and contain only letters, digits and . _ ~ / -).',
+                $value
+            ));
         }
         // Magento routing is case-insensitive: so is this check.
         $lower = strtolower($path);
@@ -269,6 +316,8 @@ class BlockSafeguards
     }
 
     /**
+     * Checks whether a bot name matches the library user agent patterns.
+     *
      * @param string $token Lowercase bot name.
      * @return bool Whether it is the name of an HTTP library or SDK (the "library user agent" rule patterns).
      */
@@ -283,6 +332,8 @@ class BlockSafeguards
     }
 
     /**
+     * Checks whether a user agent is a regular browser one.
+     *
      * @param string $userAgent Lowercase.
      * @return bool
      */
@@ -295,6 +346,8 @@ class BlockSafeguards
     }
 
     /**
+     * Counts the recent orders placed from an IP.
+     *
      * @param string $ip
      * @return int Orders placed from the address in the configured period (0 when the check is off).
      */

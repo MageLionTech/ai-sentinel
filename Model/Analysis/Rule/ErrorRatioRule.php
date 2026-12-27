@@ -60,8 +60,7 @@ class ErrorRatioRule implements RuleInterface
 
         $findings = [];
         foreach ($evidence->getProfiles() as $profile) {
-            if (
-                $profile['requests'] === null || $profile['pct_404'] === null
+            if ($profile['requests'] === null || $profile['pct_404'] === null
                 || $profile['requests'] < $minRequests || $profile['pct_404'] < $minPercent
             ) {
                 continue;

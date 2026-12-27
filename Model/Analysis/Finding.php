@@ -35,6 +35,8 @@ class Finding
     }
 
     /**
+     * Returns the code of the rule that produced the finding.
+     *
      * @return string
      */
     public function getRuleCode(): string
@@ -43,6 +45,8 @@ class Finding
     }
 
     /**
+     * Returns the severity level of the finding.
+     *
      * @return int
      */
     public function getLevel(): int
@@ -51,6 +55,8 @@ class Finding
     }
 
     /**
+     * Returns the IP address the finding is attributed to, if any.
+     *
      * @return string|null
      */
     public function getIp(): ?string
@@ -59,6 +65,8 @@ class Finding
     }
 
     /**
+     * Returns the type of the subject the finding is attributed to, if any.
+     *
      * @return string|null
      */
     public function getSubjectType(): ?string
@@ -67,6 +75,8 @@ class Finding
     }
 
     /**
+     * Returns the value of the subject the finding is attributed to, if any.
+     *
      * @return string|null
      */
     public function getSubjectValue(): ?string
@@ -75,6 +85,8 @@ class Finding
     }
 
     /**
+     * Returns how many times the rule matched.
+     *
      * @return int
      */
     public function getCount(): int
@@ -83,6 +95,8 @@ class Finding
     }
 
     /**
+     * Returns example values that matched the rule.
+     *
      * @return string[]
      */
     public function getExamples(): array
@@ -91,6 +105,8 @@ class Finding
     }
 
     /**
+     * Returns the finding as an array to store in the alert analysis.
+     *
      * @return array JSON-serializable, as stored in the alert's analysis.
      */
     public function toArray(): array

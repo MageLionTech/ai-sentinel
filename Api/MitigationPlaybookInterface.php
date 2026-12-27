@@ -22,16 +22,22 @@ use MageLion\AiSentinel\Model\Mitigation\Target;
 interface MitigationPlaybookInterface
 {
     /**
+     * Returns the playbook code used to select it in the configuration.
+     *
      * @return string
      */
     public function getCode(): string;
 
     /**
+     * Returns the platform name shown to the administrator.
+     *
      * @return string
      */
     public function getLabel(): string;
 
     /**
+     * Builds the instructions to apply the mitigation described by the target.
+     *
      * @param Target $target
      * @return array{prerequisites: array[], steps: array[], undo: array[], notes: string[]} Each step
      *     is {title: string, text: string, code: string|null}. Empty "steps" when the platform has no

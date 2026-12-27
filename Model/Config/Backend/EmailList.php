@@ -49,6 +49,8 @@ class EmailList extends Value
     }
 
     /**
+     * Validates the email list and saves it normalized.
+     *
      * @return $this
      * @throws LocalizedException
      */

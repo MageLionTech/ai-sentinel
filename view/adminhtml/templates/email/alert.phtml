@@ -30,7 +30,7 @@ $cell = 'padding:4px 8px;border-bottom:1px solid #ddd;text-align:left;vertical-a
 <?php foreach ($autoBlock as $decision): ?>
     <?php if ($decision['status'] === 'blocked'): ?>
         <p style="margin:0 0 12px;padding:8px;background:#fde8e8;border-left:4px solid #b30000;">
-            <strong><?= $escaper->escapeHtml(__('Attack detected and blocked automatically in Fastly:')) ?></strong>
+            <strong><?= $escaper->escapeHtml(__('Attack detected and blocked automatically:')) ?></strong>
             <span style="font-family:monospace;"><?= $escaper->escapeHtml($decision['subject']) ?></span>.
             <?= $escaper->escapeHtml($decision['reason']) ?>
             <?= $escaper->escapeHtml(__('If it is a mistake, unblock it from the alert in the admin.')) ?>

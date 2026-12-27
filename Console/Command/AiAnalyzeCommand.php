@@ -48,7 +48,9 @@ class AiAnalyzeCommand extends Command
     protected function configure(): void
     {
         $this->setName('magelion:aisentinel:ai-analyze')
-            ->setDescription('Asks the AI for a verdict on alerts now (shadow mode), optionally with other models to compare.')
+            ->setDescription(
+                'Asks the AI for a verdict on alerts now (shadow mode), optionally with other models to compare.'
+            )
             ->addArgument(self::ARG_ALERT_IDS, InputArgument::REQUIRED | InputArgument::IS_ARRAY, 'Alert ids')
             ->addOption(
                 self::OPT_MODEL,
@@ -68,7 +70,9 @@ class AiAnalyzeCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $alertIds = array_values(array_unique(array_filter(array_map('intval', (array)$input->getArgument(self::ARG_ALERT_IDS)))));
+        $alertIds = array_values(array_unique(array_filter(
+            array_map('intval', (array)$input->getArgument(self::ARG_ALERT_IDS))
+        )));
         if ($input->getOption(self::OPT_SHOW_PROMPT)) {
             return $this->showPrompt($alertIds, $output);
         }
@@ -91,7 +95,8 @@ class AiAnalyzeCommand extends Command
         $table->render();
         if ($failures > 0) {
             $output->writeln(sprintf(
-                '<comment>%d analysis(es) not OK. "not done" means the AI is disabled or the alert does not exist or is not analysed by the rules yet.</comment>',
+                '<comment>%d analysis(es) not OK. "not done" means the AI is disabled or the alert does not exist'
+                . ' or is not analysed by the rules yet.</comment>',
                 $failures
             ));
         }
@@ -99,6 +104,8 @@ class AiAnalyzeCommand extends Command
     }
 
     /**
+     * Collects the unique model names from the comma-separated options.
+     *
      * @param string[] $options
      * @return array<int, string|null> Null means "the configured model".
      */
@@ -116,6 +123,8 @@ class AiAnalyzeCommand extends Command
     }
 
     /**
+     * Builds the table row summarising one analysis result.
+     *
      * @param int $alertId
      * @param string|null $model
      * @param array|null $result
@@ -139,6 +148,8 @@ class AiAnalyzeCommand extends Command
     }
 
     /**
+     * Prints the error and the pretty-printed result of an analysis.
+     *
      * @param array $result
      * @param OutputInterface $output
      * @return void
@@ -158,6 +169,8 @@ class AiAnalyzeCommand extends Command
     }
 
     /**
+     * Prints the system and user prompts that would be sent for each alert.
+     *
      * @param int[] $alertIds
      * @param OutputInterface $output
      * @return int

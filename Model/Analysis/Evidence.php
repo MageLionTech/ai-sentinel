@@ -31,6 +31,8 @@ class Evidence
     }
 
     /**
+     * Returns the requested URLs.
+     *
      * @return array<int, array{ip: ?string, url: string, status: ?int, count: int}>
      */
     public function getRequests(): array
@@ -39,6 +41,8 @@ class Evidence
     }
 
     /**
+     * Returns the traffic summaries per IP.
+     *
      * @return array<int, array{ip: string, requests: ?int, pct_404: ?float, pct_origin: ?float, user_agent: ?string}>
      */
     public function getProfiles(): array

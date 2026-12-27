@@ -43,18 +43,30 @@ class Nginx extends AbstractPlaybook
             'prerequisites' => [
                 $this->step(
                     (string)__('Blocklist file and real client IP'),
-                    (string)__('The file "%1" must be included in the http or server block of the store. If nginx is behind a CDN, load balancer or proxy, configure the real client IP first (ngx_http_realip_module); otherwise "deny" compares with the proxy address and blocks nothing, or everyone.', $file),
-                    "# http or server block\ninclude {$file};\n\n# behind a proxy / load balancer (use its addresses)\nset_real_ip_from 10.0.0.0/8;\nreal_ip_header X-Forwarded-For;\nreal_ip_recursive on;"
+                    (string)__(
+                        // phpcs:ignore Generic.Files.LineLength.TooLong
+                        'The file "%1" must be included in the http or server block of the store. If nginx is behind a CDN, load balancer or proxy, configure the real client IP first (ngx_http_realip_module); otherwise "deny" compares with the proxy address and blocks nothing, or everyone.',
+                        $file
+                    ),
+                    "# http or server block\ninclude {$file};\n\n"
+                    . "# behind a proxy / load balancer (use its addresses)\nset_real_ip_from 10.0.0.0/8;\n"
+                    . "real_ip_header X-Forwarded-For;\nreal_ip_recursive on;"
                 ),
             ],
             'steps' => [
                 $this->step(
                     (string)__('Add the address and reload'),
                     (string)__('Append the line to "%1", check the configuration and reload (no downtime):', $file),
-                    "echo 'deny " . $target->getCidr() . "; # " . $target->getComment() . "' | sudo tee -a {$file}\nsudo nginx -t && sudo nginx -s reload"
+                    "echo 'deny " . $target->getCidr() . "; # " . $target->getComment()
+                    . "' | sudo tee -a {$file}\nsudo nginx -t && sudo nginx -s reload"
                 ),
             ],
-            'undo' => [$this->step((string)__('Unblock'), (string)__('Remove the line from "%1", then run nginx -t and reload.', $file))],
+            'undo' => [
+                $this->step(
+                    (string)__('Unblock'),
+                    (string)__('Remove the line from "%1", then run nginx -t and reload.', $file)
+                ),
+            ],
         ];
     }
 
@@ -67,11 +79,16 @@ class Nginx extends AbstractPlaybook
             'steps' => [
                 $this->step(
                     (string)__('Condition in the server block'),
-                    (string)__('Add it to the store server block, then run nginx -t and reload. Check first that no legitimate client shares the user agent.'),
+                    (string)__(
+                        // phpcs:ignore Generic.Files.LineLength.TooLong
+                        'Add it to the store server block, then run nginx -t and reload. Check first that no legitimate client shares the user agent.'
+                    ),
                     'if ($http_user_agent ~* "' . $this->userAgentPattern($target) . "\") {\n    return 403;\n}"
                 ),
             ],
-            'undo' => [$this->step((string)__('Unblock'), (string)__('Remove the condition, then run nginx -t and reload.'))],
+            'undo' => [
+                $this->step((string)__('Unblock'), (string)__('Remove the condition, then run nginx -t and reload.')),
+            ],
         ];
     }
 
@@ -84,11 +101,15 @@ class Nginx extends AbstractPlaybook
             'steps' => [
                 $this->step(
                     (string)__('Location block'),
-                    (string)__('Add it to the store server block, before the other locations, then run nginx -t and reload.'),
+                    (string)__(
+                        'Add it to the store server block, before the other locations, then run nginx -t and reload.'
+                    ),
                     'location ~* "' . $this->pathPattern($target) . "\" {\n    return 403;\n}"
                 ),
             ],
-            'undo' => [$this->step((string)__('Unblock'), (string)__('Remove the location, then run nginx -t and reload.'))],
+            'undo' => [
+                $this->step((string)__('Unblock'), (string)__('Remove the location, then run nginx -t and reload.')),
+            ],
         ];
     }
 
@@ -101,8 +122,12 @@ class Nginx extends AbstractPlaybook
             'steps' => [
                 $this->step(
                     (string)__('Request limiting'),
-                    (string)__('Define a zone in the http block and apply it to the affected locations (tune rate and burst to the peak of legitimate clients):'),
-                    "limit_req_zone \$binary_remote_addr zone=aisentinel:10m rate=5r/s;\n# in the location\nlimit_req zone=aisentinel burst=20 nodelay;\nlimit_req_status 429;"
+                    (string)__(
+                        // phpcs:ignore Generic.Files.LineLength.TooLong
+                        'Define a zone in the http block and apply it to the affected locations (tune rate and burst to the peak of legitimate clients):'
+                    ),
+                    "limit_req_zone \$binary_remote_addr zone=aisentinel:10m rate=5r/s;\n# in the location\n"
+                    . "limit_req zone=aisentinel burst=20 nodelay;\nlimit_req_status 429;"
                 ),
             ],
         ];

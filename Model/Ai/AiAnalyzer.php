@@ -77,8 +77,9 @@ class AiAnalyzer
     }
 
     /**
-     * Called by the alert follow-up after the rules and before the notification (so the email can
-     * include the verdict).
+     * Called by the alert follow-up after the rules and before the notification.
+     *
+     * Runs at that point so the email can include the verdict.
      *
      * @param int $alertId
      * @param string|null $trigger
@@ -92,6 +93,8 @@ class AiAnalyzer
     }
 
     /**
+     * Runs the AI analysis of an alert, logging any failure instead of throwing it.
+     *
      * @param int $alertId
      * @param bool $force Ignore the minimum severity and re-analyse identical input.
      * @param string|null $model Model to use instead of the configured one: a comparison run, which
@@ -100,8 +103,12 @@ class AiAnalyzer
      * @return array|null The stored attempt, or null if nothing was attempted (AI disabled, below the
      *     minimum severity, or same input as the last successful analysis).
      */
-    public function analyze(int $alertId, bool $force = false, ?string $model = null, bool $ignoreBudget = false): ?array
-    {
+    public function analyze(
+        int $alertId,
+        bool $force = false,
+        ?string $model = null,
+        bool $ignoreBudget = false
+    ): ?array {
         try {
             return $this->doAnalyze($alertId, $force, $model, $ignoreBudget);
         } catch (Throwable $exception) {
@@ -128,6 +135,8 @@ class AiAnalyzer
     }
 
     /**
+     * Builds the prompt and calls the model unless the input is unchanged or the budget is spent.
+     *
      * @param int $alertId
      * @param bool $force
      * @param string|null $model
@@ -165,12 +174,17 @@ class AiAnalyzer
         ];
         $budgetProblem = $ignoreBudget ? null : $this->checkBudget();
         if ($budgetProblem !== null) {
-            return $this->store($base + ['status' => AiAnalysisStorage::STATUS_SKIPPED_BUDGET, 'error_message' => $budgetProblem]);
+            return $this->store($base + [
+                'status' => AiAnalysisStorage::STATUS_SKIPPED_BUDGET,
+                'error_message' => $budgetProblem,
+            ]);
         }
         return $this->call($alert, $subjects, $prompt, $base);
     }
 
     /**
+     * Checks whether AI is enabled and the alert severity qualifies for analysis.
+     *
      * @param array $alert
      * @param bool $force
      * @return bool
@@ -184,6 +198,8 @@ class AiAnalyzer
     }
 
     /**
+     * Checks whether the latest valid official analysis used the same input.
+     *
      * @param int $alertId
      * @param string $inputHash
      * @return bool Whether the last official analysis was valid and had exactly this input.
@@ -196,6 +212,8 @@ class AiAnalyzer
     }
 
     /**
+     * Builds the LLM request for the prompt from the AI configuration.
+     *
      * @param string $model
      * @param array $prompt
      * @return LlmRequest
@@ -218,6 +236,8 @@ class AiAnalyzer
     }
 
     /**
+     * Computes the maximum answer tokens for the number of subjects.
+     *
      * @param int $subjects Subjects sent.
      * @return int The configured limit, raised as needed for the number of subjects.
      */
@@ -230,6 +250,8 @@ class AiAnalyzer
     }
 
     /**
+     * Sends the prompt to the provider and stores the outcome.
+     *
      * @param array $alert
      * @param array[] $subjects
      * @param array $prompt
@@ -302,7 +324,13 @@ class AiAnalyzer
         // Only a valid official analysis becomes the alert's verdict: an invalid answer or another
         // model's opinion must not replace it.
         if ($validated['valid'] && !$base['is_comparison']) {
-            $this->applyToAlert((int)$alert['alert_id'], $validated['subjects'], $prompt['references'], $verdict, $confidence);
+            $this->applyToAlert(
+                (int)$alert['alert_id'],
+                $validated['subjects'],
+                $prompt['references'],
+                $verdict,
+                $confidence
+            );
         }
         $this->auditLogger->log(
             'ai.analysis',
@@ -323,6 +351,8 @@ class AiAnalyzer
     }
 
     /**
+     * Checks the hourly call and token limits.
+     *
      * @return string|null Why the budget does not allow a call now, or null if it does.
      */
     private function checkBudget(): ?string
@@ -340,6 +370,8 @@ class AiAnalyzer
     }
 
     /**
+     * Picks the most serious verdict among the subjects.
+     *
      * @param array[] $subjects Validated verdicts by reference.
      * @return array{0: string, 1: float} Most serious verdict and its highest confidence.
      */
@@ -360,6 +392,8 @@ class AiAnalyzer
     }
 
     /**
+     * Writes the validated verdicts to the subjects and the alert.
+     *
      * @param int $alertId
      * @param array[] $subjects Validated verdicts by reference.
      * @param int[] $references Reference => subject id.
@@ -367,8 +401,13 @@ class AiAnalyzer
      * @param float $confidence
      * @return void
      */
-    private function applyToAlert(int $alertId, array $subjects, array $references, string $verdict, float $confidence): void
-    {
+    private function applyToAlert(
+        int $alertId,
+        array $subjects,
+        array $references,
+        string $verdict,
+        float $confidence
+    ): void {
         foreach ($subjects as $reference => $subject) {
             $this->alertStorage->updateSubject($references[$reference], [
                 'ai_verdict' => $subject['verdict'],
@@ -384,6 +423,8 @@ class AiAnalyzer
     }
 
     /**
+     * Stores an analysis attempt, logging it when it did not succeed.
+     *
      * @param array $data
      * @return array The stored row.
      */
@@ -402,6 +443,8 @@ class AiAnalyzer
     }
 
     /**
+     * Returns the rule findings of the alert.
+     *
      * @param array $alert
      * @return array Rule findings stored in the alert analysis.
      */

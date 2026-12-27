@@ -99,6 +99,8 @@ class Anthropic extends AbstractHttpProvider
     }
 
     /**
+     * Returns the first tool_use content block of the answer, or null.
+     *
      * @param array $blocks Content blocks of the answer.
      * @return array|null The forced tool call.
      */

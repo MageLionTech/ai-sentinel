@@ -24,6 +24,8 @@ class PlaybookPool
     }
 
     /**
+     * Returns the playbook registered with the given platform code, if any.
+     *
      * @param string $code
      * @return MitigationPlaybookInterface|null
      */
@@ -34,10 +36,15 @@ class PlaybookPool
     }
 
     /**
+     * Returns every registered playbook.
+     *
      * @return MitigationPlaybookInterface[]
      */
     public function getAll(): array
     {
-        return array_filter($this->playbooks, static fn($playbook): bool => $playbook instanceof MitigationPlaybookInterface);
+        return array_filter(
+            $this->playbooks,
+            static fn($playbook): bool => $playbook instanceof MitigationPlaybookInterface
+        );
     }
 }

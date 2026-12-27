@@ -51,6 +51,8 @@ class AuditLogger
     }
 
     /**
+     * Writes an entry to the audit log.
+     *
      * @param string $action Dotted code, e.g. "alert.opened".
      * @param string $message Human-readable, shown in the audit grid.
      * @param string|null $entityType One of the ENTITY_* constants.
@@ -91,11 +93,18 @@ class AuditLogger
     }
 
     /**
+     * Deletes the audit entries older than the given number of days.
+     *
      * @param int $days
      * @return int Deleted rows.
      */
     public function deleteOlderThan(int $days): int
     {
-        return $this->batchDeleter->deleteOlderThan($this->resourceConnection->getTableName(self::TABLE), 'created_at', 'audit_id', $days);
+        return $this->batchDeleter->deleteOlderThan(
+            $this->resourceConnection->getTableName(self::TABLE),
+            'created_at',
+            'audit_id',
+            $days
+        );
     }
 }

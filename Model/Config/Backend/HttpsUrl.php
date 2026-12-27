@@ -23,6 +23,8 @@ class HttpsUrl extends Value
     private const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
     /**
+     * Validates that the value is an https:// URL (http:// only for local hosts) before saving.
+     *
      * @return $this
      * @throws LocalizedException
      */
@@ -33,6 +35,7 @@ class HttpsUrl extends Value
             $this->setValue('');
             return parent::beforeSave();
         }
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction -- only splits the URL to validate it
         $parts = parse_url($value);
         $host = strtolower((string)($parts['host'] ?? ''));
         $scheme = strtolower((string)($parts['scheme'] ?? ''));
@@ -44,6 +47,7 @@ class HttpsUrl extends Value
             && !isset($parts['fragment']);
         if (!$valid) {
             throw new LocalizedException(__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
                 '"%1" is not allowed: use an https:// URL with a host and an optional path, without credentials, query or fragment.',
                 $value
             ));
@@ -53,11 +57,15 @@ class HttpsUrl extends Value
     }
 
     /**
+     * Checks whether the host is a local development host.
+     *
      * @param string $host Lowercase.
      * @return bool
      */
     private function isLocalHost(string $host): bool
     {
-        return in_array($host, self::LOCAL_HOSTS, true) || str_ends_with($host, '.localhost') || str_ends_with($host, '.test');
+        return in_array($host, self::LOCAL_HOSTS, true)
+            || str_ends_with($host, '.localhost')
+            || str_ends_with($host, '.test');
     }
 }

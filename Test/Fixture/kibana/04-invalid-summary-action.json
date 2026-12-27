@@ -1,0 +1,18 @@
+{
+  "rule": {
+    "id": "7f3c2a10-5b6e-11ef-9a1b-3d2f4e5a6b7c",
+    "name": "Escaneo de ficheros sensibles por IP",
+    "tags": "[]",
+    "url": ""
+  },
+  "alert": {
+    "id": "",
+    "uuid": "",
+    "actionGroup": "",
+    "actionGroupName": "",
+    "flapping": ""
+  },
+  "date": "2026-12-27T10:20:01.512Z",
+  "kibanaBaseUrl": "",
+  "context": ""
+}

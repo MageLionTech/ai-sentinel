@@ -11,6 +11,7 @@ namespace MageLion\AiSentinel\Model\Config\Source;
 
 use Magento\Framework\Data\OptionSourceInterface;
 
+// phpcs:disable Magento2.Functions.StaticFunction -- pure helpers of a value object, never intercepted
 /**
  * Verdicts the AI analysis can return.
  */
@@ -40,6 +41,8 @@ class AiVerdict implements OptionSourceInterface
     }
 
     /**
+     * Returns the translated label of a verdict, "Not analysed" when unknown or null.
+     *
      * @param string|null $verdict
      * @return string Translated label.
      */

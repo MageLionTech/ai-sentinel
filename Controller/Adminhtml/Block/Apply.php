@@ -18,8 +18,8 @@ use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Exception\LocalizedException;
 
 /**
- * Blocks an address, or a rule (bot name, user agent, fingerprint, path), in Fastly from the alert
- * detail (POST with form key). All checks are in BlockManager: this only passes the form on.
+ * Blocks an address, or a rule (bot name, user agent, fingerprint, path), in the configured block backend
+ * from the alert detail (POST with form key). All checks are in BlockManager: this only passes the form on.
  */
 class Apply extends Action implements HttpPostActionInterface
 {
@@ -37,6 +37,8 @@ class Apply extends Action implements HttpPostActionInterface
     }
 
     /**
+     * Applies the address or rule block posted from the form and redirects back.
+     *
      * @return ResultInterface
      */
     public function execute(): ResultInterface
@@ -64,8 +66,9 @@ class Apply extends Action implements HttpPostActionInterface
                     (bool)$request->getParam('confirm')
                 );
             $this->messageManager->addSuccessMessage(__(
-                '%1 is blocked in Fastly until %2 UTC (block #%3).',
+                '%1 is blocked in %2 until %3 UTC (block #%4).',
                 $block['value'],
+                $this->blockManager->getBackend()->getLabel(),
                 $block['expires_at'],
                 $block['mitigation_id']
             ));

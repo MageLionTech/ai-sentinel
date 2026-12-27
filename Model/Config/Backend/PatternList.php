@@ -49,6 +49,8 @@ class PatternList extends Value
     }
 
     /**
+     * Refuses to save the value if a regular expression is invalid.
+     *
      * @return $this
      * @throws LocalizedException
      */

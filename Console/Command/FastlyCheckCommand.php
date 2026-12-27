@@ -35,7 +35,10 @@ class FastlyCheckCommand extends Command
     protected function configure(): void
     {
         $this->setName('magelion:aisentinel:fastly:check')
-            ->setDescription('Checks the Fastly connection, the blocklist ACL, the rules dictionary and that the active VCL uses them (read-only).');
+            ->setDescription(
+                'Checks the Fastly connection, the blocklist ACL, the rules dictionary'
+                . ' and that the active VCL uses them (read-only).'
+            );
         parent::configure();
     }
 
@@ -46,10 +49,19 @@ class FastlyCheckCommand extends Command
     {
         $result = $this->preflight->check(false);
         foreach ($result['checks'] as $check) {
-            $output->writeln(sprintf('%s %s: %s', $check['ok'] ? '<info>OK</info>  ' : '<error>FAIL</error>', $check['label'], $check['detail']));
+            $output->writeln(sprintf(
+                '%s %s: %s',
+                $check['ok'] ? '<info>OK</info>  ' : '<error>FAIL</error>',
+                $check['label'],
+                $check['detail']
+            ));
         }
         $output->writeln($result['ok'] ? '<info>IP blocks: ready.</info>' : '<error>IP blocks: not ready.</error>');
-        $output->writeln($result['rules_ok'] ? '<info>Rule blocks (user agent, fingerprint, path): ready.</info>' : '<error>Rule blocks (user agent, fingerprint, path): not ready.</error>');
+        $output->writeln(
+            $result['rules_ok']
+                ? '<info>Rule blocks (user agent, fingerprint, path): ready.</info>'
+                : '<error>Rule blocks (user agent, fingerprint, path): not ready.</error>'
+        );
         return $result['ok'] || $result['rules_ok'] ? Cli::RETURN_SUCCESS : Cli::RETURN_FAILURE;
     }
 }

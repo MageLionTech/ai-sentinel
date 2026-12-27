@@ -39,6 +39,8 @@ class AlertLinkActions extends Column
     }
 
     /**
+     * Adds the link to the alert view to each row.
+     *
      * @param array $dataSource
      * @return array
      */

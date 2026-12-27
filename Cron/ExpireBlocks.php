@@ -15,8 +15,8 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Removes from Fastly the blocks whose TTL is over. Like every cron of the module it stops when the
- * module is disabled: active blocks then stay in Fastly until someone reviews them (documented).
+ * Removes from the block backend the blocks whose TTL is over. Like every cron of the module it stops when the
+ * module is disabled: active blocks then stay in the backend until someone reviews them (documented).
  */
 class ExpireBlocks
 {
@@ -33,6 +33,8 @@ class ExpireBlocks
     }
 
     /**
+     * Removes expired blocks from the block backend while the module is enabled.
+     *
      * @return void
      */
     public function execute(): void
@@ -47,7 +49,7 @@ class ExpireBlocks
             return;
         }
         if ($expired > 0) {
-            $this->logger->info(sprintf('%d block(s) expired and removed from Fastly.', $expired));
+            $this->logger->info(sprintf('%d block(s) expired and removed from the block backend.', $expired));
         }
     }
 }

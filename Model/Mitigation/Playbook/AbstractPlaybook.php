@@ -48,6 +48,8 @@ abstract class AbstractPlaybook implements MitigationPlaybookInterface
     }
 
     /**
+     * Returns the notes shared by every platform for the target (review delay, placeholder).
+     *
      * @param Target $target
      * @return string[]
      */
@@ -62,6 +64,7 @@ abstract class AbstractPlaybook implements MitigationPlaybookInterface
         }
         if ($this->usesPlaceholder($target)) {
             $notes[] = (string)__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
                 'The value contains characters that are not safe to paste into a configuration file, so the snippet uses a placeholder: write the pattern by hand from the value shown above.'
             );
         }
@@ -69,30 +72,40 @@ abstract class AbstractPlaybook implements MitigationPlaybookInterface
     }
 
     /**
+     * Builds the instructions to block the IP address of the target.
+     *
      * @param Target $target
      * @return array
      */
     abstract protected function blockIp(Target $target): array;
 
     /**
+     * Builds the instructions to block the user agent of the target.
+     *
      * @param Target $target
      * @return array
      */
     abstract protected function blockUserAgent(Target $target): array;
 
     /**
+     * Builds the instructions to block the paths probed by the target.
+     *
      * @param Target $target
      * @return array
      */
     abstract protected function blockPath(Target $target): array;
 
     /**
+     * Builds the instructions to rate limit the traffic of the target.
+     *
      * @param Target $target
      * @return array
      */
     abstract protected function rateLimit(Target $target): array;
 
     /**
+     * Builds one instruction step.
+     *
      * @param string $title
      * @param string $text
      * @param string|null $code
@@ -104,6 +117,8 @@ abstract class AbstractPlaybook implements MitigationPlaybookInterface
     }
 
     /**
+     * Returns the user agent pattern of the target, or a placeholder if it is not safe.
+     *
      * @param Target $target
      * @return string
      */
@@ -113,6 +128,8 @@ abstract class AbstractPlaybook implements MitigationPlaybookInterface
     }
 
     /**
+     * Returns the path pattern of the target, or a placeholder if it is not safe.
+     *
      * @param Target $target
      * @return string
      */
@@ -122,6 +139,8 @@ abstract class AbstractPlaybook implements MitigationPlaybookInterface
     }
 
     /**
+     * Returns a mitigation setting, or the default when it is empty.
+     *
      * @param string $field
      * @param string $default
      * @return string
@@ -132,6 +151,8 @@ abstract class AbstractPlaybook implements MitigationPlaybookInterface
     }
 
     /**
+     * Checks whether the target pattern had to be replaced by a placeholder.
+     *
      * @param Target $target
      * @return bool
      */

@@ -23,7 +23,7 @@ class AutoBlockMode implements OptionSourceInterface
     {
         return [
             ['value' => 'dry_run', 'label' => __('Dry run (record only)')],
-            ['value' => 'live', 'label' => __('Live (block in Fastly)')],
+            ['value' => 'live', 'label' => __('Live (block in the block backend)')],
         ];
     }
 }

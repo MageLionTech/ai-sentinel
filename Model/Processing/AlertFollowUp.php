@@ -21,9 +21,9 @@ use Throwable;
 /**
  * What happens to an alert after a notification of the source was recorded: analyse it again with
  * the rules, ask the AI for its verdict, let the automatic blocking act on it (critical attacks), and
- * decide/send the notification, which then includes both. The AI never throws and has its own timeout: a failing AI only means an email
- * without its section, never a lost or blocked email. Runs right after the event is processed and, if that fails or the
- * worker dies, from the rescue cron.
+ * decide/send the notification, which then includes both. The AI never throws and has its own timeout:
+ * a failing AI only means an email without its section, never a lost or blocked email. Runs right after
+ * the event is processed and, if that fails or the worker dies, from the rescue cron.
  *
  * Only one caller at a time works on an alert (claim), and it only marks the follow-up done if no
  * new notification arrived meanwhile (version check); otherwise it runs again with the new data.
@@ -64,6 +64,8 @@ class AlertFollowUp
     }
 
     /**
+     * Runs the analysis, AI verdict, automatic blocking and notification of an alert.
+     *
      * @param int $alertId
      * @return bool True if the follow-up is done (or there was none to do).
      */
@@ -97,6 +99,8 @@ class AlertFollowUp
     }
 
     /**
+     * Stores and logs a failed follow-up, auditing it when it is not retried anymore.
+     *
      * @param int $alertId
      * @param Throwable $exception
      * @return void

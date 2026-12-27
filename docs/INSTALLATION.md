@@ -16,7 +16,10 @@ SPDX-License-Identifier: OSL-3.0
 - [Notifications](#notifications)
 - [AI analysis](#ai-analysis)
 - [Mitigation guide](#mitigation-guide)
+- [One-click blocking: backends](#one-click-blocking-backends)
 - [Fastly: setup and one-click blocking](#fastly-setup-and-one-click-blocking)
+- [nginx: setup](#nginx-setup)
+- [Cloudflare: setup](#cloudflare-setup)
 - [Automatic blocking](#automatic-blocking)
 - [Local testing](#local-testing)
 - [Validation in a real environment](#validation-in-a-real-environment)
@@ -44,7 +47,9 @@ secret are enabled.
 
 ## Recommended activation
 
-Step by step, validating each one before the next:
+Step by step, validating each one before the next. `bin/magento magelion:aisentinel:doctor` summarizes at any
+moment what is ready, what needs configuring and what the environment does not support (`--offline` skips the
+calls to the AI provider and the CDN; `--format=json` for scripts and monitoring):
 
 1. **Ingestion**: enable the module and the source, configure the webhook in the monitoring tool and
    check that alerts arrive and are normalized correctly (the alert record).
@@ -52,10 +57,10 @@ Step by step, validating each one before the next:
 3. **AI**: configure the provider, review the verdicts alongside the rules for a few days and adjust the
    business context.
 4. **Mitigation guide**: choose the project's edge platform.
-5. **One-click blocking**: set up Fastly (ACLs, dictionary and snippets), check it with
-   `magelion:aisentinel:fastly:check` and test with documentation IPs.
+5. **One-click blocking**: choose the backend (Fastly, nginx or Cloudflare), set it up, check it with
+   `magelion:aisentinel:block:check` and test with documentation IPs.
 6. **Automatic blocking**: first in **dry-run** for days, reviewing the "Simulated" ones; then for real, with
-   New Relic verification if the source is New Relic.
+   the verification for the enabled source (New Relic, Loki or Elasticsearch).
 
 ## Configuration
 
@@ -66,7 +71,7 @@ Step by step, validating each one before the next:
 | General | Header with the client IP (empty = connection IP) | — |
 | General | Maximum alerts processed inline at once (0 = all to the queue) | 4 |
 | Processing | Process each alert as soon as it is received | Yes |
-| Source: New Relic / generic JSON | Enabled | No |
+| Source: New Relic / Grafana / Kibana / generic JSON | Enabled | No |
 | Source | Authentication header | `X-AiSentinel-Token` |
 | Source | Shared secret (encrypted; empty = all 403) | — |
 | Source | Allowed sender IPs (IPs or CIDR; optional) | — |
@@ -86,12 +91,12 @@ Step by step, validating each one before the next:
 | Mitigation guide | Minimum severity to propose a block (without AI) | high |
 | Mitigation guide | Review blocks after (days) | 30 |
 | Mitigation guide | Fastly ACLs and dictionary, nginx file, Varnish ACL, AWS IP set, "other" notes | `magelion_blocklist`, `magelion_allowlist`, `magelion_block_rules`... |
-| Fastly blocking | Enabled | No |
+| One-click blocking | Enabled / block backend (`fastly`, `nginx`, `cloudflare` or one from an extension module) | No / `fastly` |
+| One-click blocking | Default / maximum duration, never block, warn of recent orders | 24 h / 90 days / — / 90 |
 | Fastly blocking | Credentials (`Fastly_Cdn`'s or own: service and encrypted token) | `Fastly_Cdn`'s |
-| Fastly blocking | Default / maximum duration | 24 h / 90 days |
-| Fastly blocking | Never block (IPs or CIDR) | — |
-| Fastly blocking | Warn of orders in the last (days; 0 = no) | 90 |
 | Fastly blocking | API URL (only for a test double) | `https://api.fastly.com` |
+| nginx blocking | Blocklist file / maximum reload delay (s) | `var/aisentinel/nginx-blocklist.conf` / 60 |
+| Cloudflare blocking | Account ID, zone ID, API token (encrypted), list name, API URL | —, —, —, `aisentinel_blocklist`, `https://api.cloudflare.com/client/v4` |
 | Automatic blocking | Enabled / mode | No / dry-run |
 | Automatic blocking | Minimum IP severity / minimum AI confidence | critical / 0.9 |
 | Automatic blocking | Require the AI to recommend blocking | No |
@@ -100,6 +105,8 @@ Step by step, validating each one before the next:
 | Automatic blocking | Also block probed paths / user agents chosen by the AI | Yes / No |
 | New Relic verification | Enabled, region, account ID, user key (encrypted) | No, US, —, — |
 | New Relic verification | NRQL / minimum confirmed requests | see [verification](#new-relic-verification) / 50 |
+| Loki verification | Enabled, sources, URL, tenant, authentication, LogQL, minimum requests | No, `grafana,generic`, `http://loki:3100`, —, none, see [Loki](#loki-verification), 20 |
+| Elasticsearch verification | Enabled, sources, URL, index, authentication, TLS, IP and timestamp fields, window, minimum | No, `kibana,generic`, —, `logs-*`, none, Yes, `client.ip`, `@timestamp`, 15 min, 20 |
 | Notifications | Enabled, recipients (comma-separated), sender | No, —, general contact |
 | Notifications | Action by level: info / low / medium / high / critical | nothing / digest / email / email / email |
 | Notifications | Send email when an alert closes | No |
@@ -111,11 +118,15 @@ Step by step, validating each one before the next:
 Fields with structured values are validated on save (IPs, CIDR, emails, regular expressions and per-condition
 settings): a typo is caught in the admin, not later.
 
+![AI Sentinel configuration](img/admin-system-config.png)
+
+*AI Sentinel configuration in Stores → Configuration → MAGELION EXTENSIONS → AI Sentinel.*
+
 ## Sources and webhook
 
 | Method | URL |
 | ------ | --- |
-| `POST` | `https://<store domain>/aisentinel/webhook/receive/source/<code>` (`newrelic` or `generic`) |
+| `POST` | `https://<store domain>/aisentinel/webhook/receive/source/<code>` (`newrelic`, `grafana`, `kibana` or `generic`) |
 
 | Code | Meaning |
 | ---- | ------- |
@@ -154,6 +165,10 @@ What the module does with each notification (`outcome` of the event):
 | `late_open` | Open that arrives after the close | Informative |
 | `repeated_close` | Another close of an already closed alert | Nothing |
 | `rejected` | The payload cannot be normalized | Reviewed in _Received events_ |
+
+![Received events](img/admin-received-events.png)
+
+*Received events: each webhook submission with its status, outcome and associated alert.*
 
 ### New Relic
 
@@ -225,6 +240,20 @@ FACET client_ip, status, request, url SINCE 30 minutes ago LIMIT 30
   grouped by condition, an issue can accumulate several IPs and a close can bring IPs that were never notified;
   the module detects them. It is preferable to configure the policy with "one issue per condition and signal".
 
+### Grafana and Kibana (native format)
+
+- **Grafana** (`source/grafana`): Webhook contact point with the **default** body, without a template. The data
+  comes from the rule's labels (`client_ip`, `user_agent`, `uri`, `status`, `priority`...) and from the evaluated
+  value of the query. The resolution closes the alert (the id is the same in `firing` and `resolved`).
+- **Kibana** (`source/kibana`): Webhook connector with the documented body and one "for each alert" action plus
+  another on "Recovered". Designed for the _Elasticsearch query_ rule grouped by `client.ip`; it reads IPs, URLs,
+  statuses and user agents from the documents (`context.hits`, ECS fields).
+
+Configuration, Kibana body and field table: [GRAFANA_KIBANA_SOURCES.md](GRAFANA_KIBANA_SOURCES.md).
+
+Ready-made alert conditions for New Relic, Grafana and Kibana (request floods, `.env` probing, exploit patterns,
+scanners, brute force, card testing...) and how to make them carry evidence: [ALERT_EXAMPLES.md](ALERT_EXAMPLES.md).
+
 ### Generic source (Grafana, Elastic, Datadog...)
 
 For any tool whose webhook body can be customized: it is sent to `source/generic` with **the same schema**, in
@@ -287,6 +316,10 @@ Each rule can be disabled. After changing rules or levels, recalculate the store
 bin/magento magelion:aisentinel:analyze --all
 ```
 
+![Rule findings](img/admin-alert-detail-findings.png)
+
+*Rule findings in the alert record (`Library or empty user agent`, medium level).*
+
 ## Notifications
 
 The action for each level is **nothing** (logging only), **digest** (scheduled email) or **email immediately**.
@@ -308,6 +341,10 @@ up to 3 times; the notification status can be seen in the record. Emails are sen
 in the global scope and in its language. The _AI Sentinel Alert_ and _AI Sentinel Digest_ templates are
 customized in _Marketing → Email Templates_. With AI and the mitigation guide enabled, the email includes the
 analysis and how to mitigate it.
+
+![Alert email](img/mailhog-email.png)
+
+*Alert email captured with MailHog: summary, subjects, findings, automatic block and AI analysis.*
 
 ## AI analysis
 
@@ -337,6 +374,10 @@ automatic blocking.
   criteria to the business. For example: "high-volume AI crawlers are blocked by user agent", "clients request
   from offices behind NAT" or "our ERP connects from 198.51.100.0/24".
 
+![AI analysis in the alert record](img/admin-alert-detail-ai.png)
+
+*AI analysis in the alert record: official analyses per subject, verdict matrix and reasons.*
+
 **Choosing the model**: a model _without_ extended reasoning and with structured output is advisable. Reasoning
 models spend many tokens thinking, cut off the JSON with normal limits and take longer. Compare models with real
 alerts:
@@ -362,6 +403,35 @@ configured platform: **block the IP**, **block the user agent**, **block the pro
 - The values are set by the code: the IP or CIDR come from the normalized subject. A user agent or path is only
   inserted into a snippet if its characters are safe; otherwise a placeholder is used and the reason is explained.
 
+![Mitigation guide in the alert record](img/admin-alert-detail-mitigation.png)
+
+*Mitigation guide in the alert record: steps for nginx, how to undo it and the current block state.*
+
+## One-click blocking: backends
+
+One-click, CLI and automatic blocking execute the block on the **block backend** chosen in
+_Blocking (One Click) → Block Backend_. The safeguards (private ranges, _Never block_, recent orders, browser user
+agents, vital paths...), expiry, reconciliation, history and audit are shared; each backend only writes and deletes
+its own entries and checks that they are really applied.
+
+| Backend      | IPs                                         | Rules (bot, user agent, fingerprint, path) | Where it applies                                               | Takes effect in   |
+| ------------ | ------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------- | ----------------- |
+| `fastly`     | Edge ACL `magelion_blocklist`               | Edge Dictionary `magelion_block_rules`     | At the edge, before the cache                                  | Seconds           |
+| `nginx`      | `geo` file included by nginx                | No                                         | In nginx: not what a cache in front serves (Varnish, CDN)      | The reload (≈2 s) |
+| `cloudflare` | Account IP list + WAF rule                  | No                                         | At the edge, before the cache                                  | Seconds           |
+
+- **Check**: `bin/magento magelion:aisentinel:block:check [--backend=<code>]` (read-only) says whether the backend
+  is ready for IPs and for rules. In the admin, _Edge blocks → Check now_ (the button
+  carries the backend's name, e.g. _Check Fastly now_). The alert record never
+  calls the backend: it uses the latest check (cached 15 min). `magelion:aisentinel:fastly:check` is kept for
+  compatibility.
+- **Switching backends** loses nothing: each block stores where it was applied (`target`), and expiry, unblocking
+  and reconciliation remove it from the backend where it is even if it is no longer the active one.
+- **Rules**: with a backend that does not support them, the rule buttons are not offered and automatic blocking of
+  paths and user agents is skipped (IPs are still blocked).
+- **Another backend** (Akamai, AWS WAF, Apache...): it is added from an extension module without touching this one,
+  see [DEVELOPMENT.md](DEVELOPMENT.md#adding-a-block-backend).
+
 ## Fastly: setup and one-click blocking
 
 ### Preparing the service (one time only)
@@ -383,7 +453,7 @@ rules snippet.
 
 ### One-click blocking
 
-With _Edge platform = Fastly_ and _Fastly blocking = Yes_, each alert's record shows, in the mitigation guide:
+With _Edge platform = Fastly_, _Blocking (One Click) = Yes_ and _Block Backend = Fastly_, each alert's record shows, in the mitigation guide:
 
 - **Block now in Fastly** for each IP (duration, reason and button);
 - **Block by rule in Fastly** for the alert's user agents, fingerprints and paths.
@@ -418,15 +488,81 @@ What is checked before each block, whether requested by the admin, the CLI or au
 - **The record never calls Fastly**: it uses the latest check (cached 15 min); _Check Fastly now_ refreshes it.
 - Via CLI:
     ```bash
-    bin/magento magelion:aisentinel:fastly:check
+    bin/magento magelion:aisentinel:block:check
     bin/magento magelion:aisentinel:block 192.0.2.10 --ttl=1 --reason="Test"
     bin/magento magelion:aisentinel:block --rule=uatoken:examplebot --ttl=24
     bin/magento magelion:aisentinel:block --unblock=<id>
     ```
 
+## nginx: setup
+
+For stores without a CDN with an API (or behind one without blocking): the module writes a file with one line
+`<cidr> 1; # aisentinel:<id> alert #<n> <date>` per block, nginx loads it in a `geo` block and responds 403.
+IPs only: rules (user agent, path...) require logic in nginx that cannot be written safely in a `geo` file.
+
+1. **File**: _Blocking In nginx → Blocklist File_ (by default `var/aisentinel/nginx-blocklist.conf`, relative to
+   the Magento root; it must end in `.conf`). PHP must be able to write it and nginx to read it. Lines without the
+   `aisentinel:` mark (added by hand) are never touched.
+2. **nginx** (`http` block, before the store's `server`):
+    ```nginx
+    # Behind a proxy or Varnish: trust its X-Forwarded-For (only from the internal networks).
+    set_real_ip_from 10.0.0.0/8;
+    set_real_ip_from 172.16.0.0/12;
+    set_real_ip_from 192.168.0.0/16;
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
+
+    geo $remote_addr $aisentinel_blocked {
+        default 0;
+        include /var/www/html/var/aisentinel/nginx-blocklist*.conf;
+    }
+    ```
+   and in the `server`, before the `location` blocks:
+    ```nginx
+    if ($aisentinel_blocked) { return 403 "Blocked by AI Sentinel\n"; }
+    ```
+   The `*` wildcard lets nginx start even if the file does not exist yet. A `return` with a body does not go
+   through `error_page` (Magento would redirect it to PHP). **Without `real_ip`, behind a proxy `$remote_addr` is
+   the proxy** and nothing would be blocked (or everyone would be).
+3. **Reload**: something has to reload nginx when the file changes and, if the configuration is valid, touch
+   `<file>.applied` (that is how the module knows nginx loaded the list). For example, a process next to nginx:
+    ```sh
+    while sleep 2; do
+      s=$(stat -c '%i %Y %s' "$F" 2>/dev/null)
+      [ "$s" != "$last" ] && nginx -t -q && nginx -s reload && touch "$F.applied" && last=$s
+    done
+    ```
+   or a `systemd.path` / `incron` unit that runs `nginx -t && systemctl reload nginx && touch <file>.applied`. If
+   the list changed and nginx does not reload it within _Maximum Reload Delay (Seconds)_ (60 s), `block:check`
+   marks it as not ready and no blocks are offered. In Docker, the sample project uses an auxiliary container with
+   `pid: service:nginx` that sends `HUP` to the master process.
+4. **Several machines**: the file must be on shared storage (or be synchronized) and each nginx must reload it;
+   any of them can touch `.applied`, so monitor all of them.
+5. **Cache in front of nginx** (Varnish, CDN): what the cache serves never reaches nginx and is not blocked. To cut
+   that off too, use the edge backend (Fastly, Cloudflare) or an ACL in Varnish.
+
+## Cloudflare: setup
+
+It blocks IPs with an **account IP list** that a zone **custom WAF rule** uses to block. IPs only (WAF rules by user
+agent or path are left to the mitigation guide).
+
+1. In Cloudflare, _Manage Account → Configurations → Lists_: create a list of type **IP** (by default
+   `aisentinel_blocklist`).
+2. In the zone, _Security → WAF → Custom rules_: a rule with the expression `ip.src in $aisentinel_blocklist` and the
+   action **Block**, enabled. The module checks that there is an active rule that uses the list: without it, the
+   list would block nothing and no blocks are offered.
+3. API token with the permissions **Account → Account Filter Lists: Edit** and **Zone → Zone WAF: Read** (for the
+   check), limited to that account and zone.
+4. In _Blocking In Cloudflare_: account ID, zone ID, token (stored encrypted) and list name. Check it with
+   `bin/magento magelion:aisentinel:block:check --backend=cloudflare`.
+
+The entries carry the `aisentinel:<id>` mark in the comment; the other entries in the list are never touched.
+Cloudflare applies list changes asynchronously: the module waits for the operation to finish before considering it
+done.
+
 ## Automatic blocking
 
-It blocks in Fastly on its own, seconds after the alert arrives. An **IP** is blocked automatically only if
+It blocks on its own on the active block backend, seconds after the alert arrives. An **IP** is blocked automatically only if
 **all** of this is met:
 
 1. The alert is open.
@@ -435,8 +571,8 @@ It blocks in Fastly on its own, seconds after the alert arrives. An **IP** is bl
    AI, or if it fails, nothing is blocked automatically. Optionally, it is also required to recommend `block`.
 4. Its traffic does not claim to be a search engine or a preview bot.
 5. **An independent verification confirms it** (see below). All webhook evidence is written by whoever knows its
-   secret, so by itself it is never enough to act: an alert from a source without an active verifier (today, the
-   generic source, or New Relic with verification disabled) is notified, but not blocked automatically.
+   secret, so by itself it is never enough to act: an alert from a source without any active verifier
+   (New Relic, Loki or Elasticsearch, depending on the source) is notified, but not blocked automatically.
 6. The circuit breaker has not tripped (automatic blocks per hour, IPs and rules together).
 7. The one-click block safeguards pass. Recent orders are never confirmed automatically.
 
@@ -445,7 +581,7 @@ as a suggestion for a person, because a range drags in other hosts whose orders 
 
 Additionally, optionally:
 
-- **Paths** (enabled by default): paths that the hard-evidence rules attribute to an IP that meets the above go
+- **Paths** (enabled by default; only with a backend that supports rules, such as Fastly): paths that the hard-evidence rules attribute to an IP that meets the above go
   to the dictionary, up to 5 per alert. They slow down the same probing from any other IP. A path only counts if
   the rule's pattern matches **in the path itself**, not only in the query string: `/.env` yes;
   `/women/dresses.html?page_id=1` no, because it would block a real store page.
@@ -460,12 +596,24 @@ TLS fingerprints and empty user agent are never blocked automatically. In short:
 it warns**, and the person decides with the admin button or by following the mitigation guide.
 
 - **Dry-run first** (default): records what would have been blocked (state _Simulated_ in _Edge blocks_) without
-  touching Fastly, even with one-click blocking disabled.
+  touching the backend, even with one-click blocking disabled.
 - **Duration by recurrence**: 24 h, 7 days and 30 days (configurable).
 - **Every decision is recorded** in the subject or in the alert (blocked, simulated, already blocked or not
   blocked, with the reason), in the record and in the audit.
 - **Every real block is notified by email**, even if the alert had already been notified. Keep notifications
   enabled.
+
+![Alert subjects and automatic blocking](img/admin-alert-detail.png)
+
+*Subjects and automatic block decision in the alert record: nginx block active until the expiry time.*
+
+![Edge blocks](img/admin-edge-blocks.png)
+
+*Edge blocks: history of real and simulated blocks, with origin, expiry and associated alert.*
+
+![Audit log](img/admin-audit.png)
+
+*Audit log: alert opening, severity and AI analyses, automatic block and notification.*
 
 ### New Relic verification
 
@@ -474,8 +622,55 @@ number (by default `SELECT count(*) FROM Log WHERE client_ip = {ip} SINCE 30 min
 by the validated address in quotes). If New Relic does not confirm the minimum number of requests, the block is
 left to a person: it protects against a forged webhook if the secret were leaked. **It fails closed**, so an error
 or timeout also leaves it to a person. It needs the account ID, the region and a read-only user key (NRAK). It
-does not intervene in alerts from other sources, which therefore are not blocked automatically until they have
-their own verifier (see [DEVELOPMENT.md](DEVELOPMENT.md#adding-an-automatic-block-verifier)).
+does not intervene in alerts from other sources: for them there are the Loki and Elasticsearch / OpenSearch
+verifications (below); a source without any active verifier is not blocked automatically (see
+[DEVELOPMENT.md](DEVELOPMENT.md#adding-an-automatic-block-verifier)).
+
+### Loki verification
+
+For alerts from the selected sources (by default `grafana` and `generic`), before automatically blocking an IP it
+counts its requests in Grafana Loki with an instant LogQL query (`GET /loki/api/v1/query`) that must return a
+number; if it returns several series, they are added up. By default
+`sum(count_over_time({job="nginx"} | json client_ip | client_ip="{ip}" [15m]))`: `{ip}` is replaced by the
+validated address (canonical IPv4 or IPv6) escaped for a LogQL string, so it must go **in double quotes**. Adapt the
+stream selector and the field to the real logs (e.g. `| logfmt`, `| pattern`, another `job`). If Loki shows fewer
+than the minimum number of requests (20 by default), the block is left to a person. **It fails closed**: an error,
+a timeout (10 s) or a query that does not return a number (e.g. a log query without `count_over_time`) also leave
+it to a person, with the reason in the record.
+
+- **URL**: Loki base URL (`http://loki:3100`), http or https, without credentials in the URL. Redirects are not
+  followed.
+- **Tenant**: `X-Scope-OrgID` header, only for multi-tenant Loki.
+- **Authentication**: none, basic (user and password, e.g. Grafana Cloud: user ID + token) or Bearer token. The
+  credentials are stored encrypted; use read-only ones.
+- **The log's IP field must be the real client IP**: behind a proxy, with `real_ip` in nginx (see
+  [nginx: setup](#nginx-setup)) and `$remote_addr` in the log, or the field set by the CDN.
+
+### Elasticsearch / OpenSearch verification
+
+For alerts from the selected sources (by default `kibana` and `generic`), it counts with `POST /<index>/_count` the
+documents of the index pattern (by default `logs-*`) whose IP field (by default `client.ip`) is the address and
+whose timestamp field (by default `@timestamp`) is within the last minutes (by default 15):
+
+    {"query": {"bool": {"filter": [
+        {"term": {"client.ip": "<ip>"}},
+        {"range": {"@timestamp": {"gte": "now-15m"}}}
+    ]}}}
+
+It works with Elasticsearch 7, 8 and 9 and with OpenSearch. The IP field must be of type `ip` (recommended: it
+supports IPv6 in any notation) or `keyword`, **not** `text`. With fewer than the minimum number of requests (20), or
+if the query fails (specific index that does not exist, failed shards, credentials, TLS, timeout), the block is left
+to a person.
+
+- **Authentication**: none, API key (the encoded form, sent as `Authorization: ApiKey …`) or basic. Create an API
+  key or a user with the `read` privilege only on the index pattern.
+- **Verify TLS certificate**: enabled by default; disable it only with self-signed certificates on a trusted
+  network.
+- The pattern supports indices, data streams, aliases, wildcards, comma-separated lists and exclusions (`-old-*`);
+  it does not support `/`, `?`, `#` or `..`.
+
+If several verifications apply to the same alert (e.g. Loki and Elasticsearch for `generic`), **all** of them must
+confirm.
 
 ### Immediate processing
 
@@ -490,15 +685,17 @@ processing it twice.
 ### Disabling the module with active blocks
 
 With the module disabled nothing runs: neither the webhook, nor the crons, nor the expiry or reconciliation of
-blocks. **Blocks that were in Fastly remain as they are**, even after their expiry date passes. Before disabling
+blocks. **Blocks that were in the backend (Fastly, nginx file, Cloudflare
+list) remain as they are**, even after their expiry date passes. Before disabling
 it, or if it was disabled in a hurry during an incident, review and remove them manually:
 
 1. With the module still active: _MageLion → AI Sentinel → Edge blocks_, filter by state _Active_, select all and
    use the mass action _Unblock_; or via CLI, `bin/magento magelion:aisentinel:block --unblock=<id>` for each one.
-2. With the module already disabled, from Fastly: in the `magelion_blocklist` ACL and the
-   `magelion_block_rules` dictionary, delete the entries whose comment or value starts with `aisentinel:` (they
-   are the only ones the module writes; the others are from others). Adding or removing entries does not create a
-   service version.
+2. With the module already disabled, by hand: in Fastly, in the `magelion_blocklist` ACL and the
+   `magelion_block_rules` dictionary; in nginx, in the blocklist file; in Cloudflare, in the IP list. Delete the
+   entries whose comment or value contains `aisentinel:` (they are the only ones the module writes; the others are
+   from others). In Fastly, adding or removing entries does not create a service version; in nginx, reload it
+   afterwards.
 3. When re-enabling the module, reconciliation (hourly) closes in its registry the blocks whose entry no longer
    exists, and expiry removes those still there with a past date.
 
@@ -527,7 +724,10 @@ The fixtures in `Test/Fixture/newrelic/` use documentation IPs (RFC 5737 / RFC 3
 - a test notification with empty enrichments;
 - a real issue with enrichments.
 
-To test Fastly, NerdGraph or the AI provider without real services, see _Test doubles_ in
+The fixtures in `Test/Fixture/grafana/` and `Test/Fixture/kibana/` cover the native formats (open, close,
+several alerts, truncated group and invalid payload) and are replayed with `--source=grafana` / `--source=kibana`.
+
+To test Fastly, Cloudflare, NerdGraph or the AI provider without real services, see _Test doubles_ in
 [DEVELOPMENT.md](DEVELOPMENT.md#testing).
 
 ## Validation in a real environment
@@ -540,14 +740,20 @@ What depends on external services is validated in a staging environment before p
 - [ ] **Emails**: they arrive through the real transport, with the link to the admin record.
 - [ ] **AI**: there is network egress to the provider, the privacy of network-prefix sending is validated and the
       business context is adjusted.
-- [ ] **Fastly**: the snippets compile (`tls.client.ja4`, local declarations), `fastly:check` returns "ready", and
+- [ ] **Fastly**: the snippets compile (`tls.client.ja4`, local declarations), `block:check` returns "ready", and
       blocking and unblocking is tested with documentation IPs (`192.0.2.x`) and an invented bot, checking the 403
       with `curl -A`. Also expiry and reconciliation.
+- [ ] **nginx**: `block:check` returns "ready" (writable file and confirmed reload); a block with a documentation
+      IP returns 403 on a non-cached URL (with `X-Forwarded-For` if there is a proxy) and the rest still return 200;
+      `real_ip` picks up the real IP (`client_ip` field in the log).
+- [ ] **Cloudflare**: the WAF rule uses the list, `block:check --backend=cloudflare` returns "ready", and blocking
+      and unblocking is tested with a documentation IP.
 - [ ] **Immediate processing**: it works behind the CDN or load balancer; it is measured with
       `curl -w "%{time_total}"`.
 - [ ] **Automatic blocking**: days in dry-run reviewing the "Simulated" ones; then, a real test with an alert
       reproduced with documentation IPs.
-- [ ] **New Relic verification**: the default NRQL returns a number with the real log attributes.
+- [ ] **Verification** (New Relic, Loki or Elasticsearch): the query returns a number with the real log fields,
+      and a forged webhook with an IP without traffic is not blocked.
 - [ ] **Allowlists**: complete Fastly's and the module's with the legitimate integrations that appear in alerts
       (e.g. REST calls without a user agent from an ERP).
 
@@ -555,3 +761,4 @@ What depends on external services is validated in a staging environment before p
 
 - [Home](../README.md)
 - [Development](DEVELOPMENT.md)
+- [Alert examples](ALERT_EXAMPLES.md)

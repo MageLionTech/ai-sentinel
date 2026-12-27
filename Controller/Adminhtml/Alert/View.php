@@ -37,6 +37,8 @@ class View extends Action implements HttpGetActionInterface
     }
 
     /**
+     * Renders the alert detail page, or redirects to the grid if the alert does not exist.
+     *
      * @return ResultInterface
      */
     public function execute(): ResultInterface

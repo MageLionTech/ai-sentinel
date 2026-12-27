@@ -34,6 +34,8 @@ class AlertPresenter
     }
 
     /**
+     * Returns the label of a severity level, or "Not analysed" when there is none.
+     *
      * @param int|string|null $level
      * @return string
      */
@@ -43,6 +45,8 @@ class AlertPresenter
     }
 
     /**
+     * Returns the CSS code of a severity level, or "none" when there is none.
+     *
      * @param int|string|null $level
      * @return string Level code for CSS classes ("critical", ...).
      */
@@ -52,6 +56,8 @@ class AlertPresenter
     }
 
     /**
+     * Describes how the base severity level of an alert was chosen.
+     *
      * @param array $alert Alert row.
      * @return string How the base level was chosen, e.g. "Source priority CRITICAL: High".
      */
@@ -72,6 +78,8 @@ class AlertPresenter
     }
 
     /**
+     * Returns the rule findings of an alert analysis as display rows.
+     *
      * @param array $alert Alert row.
      * @return array<int, array{rule: string, level: int, level_label: string, level_code: string, target: string,
      *     count: int, examples: string[]}>
@@ -102,6 +110,8 @@ class AlertPresenter
     }
 
     /**
+     * Adds the severity label and code to subject rows and sorts them by severity.
+     *
      * @param array[] $subjects Subject rows.
      * @return array[] The same rows plus "severity_label" and "severity_code", most severe first.
      */
@@ -114,13 +124,20 @@ class AlertPresenter
         unset($subject);
         usort(
             $subjects,
-            static fn(array $a, array $b): int => [(int)($b['severity'] ?? -1), (int)($a['type'] !== SubjectInterface::TYPE_IP)]
-                <=> [(int)($a['severity'] ?? -1), (int)($b['type'] !== SubjectInterface::TYPE_IP)]
+            static fn(array $a, array $b): int => [
+                (int)($b['severity'] ?? -1),
+                (int)($a['type'] !== SubjectInterface::TYPE_IP),
+            ] <=> [
+                (int)($a['severity'] ?? -1),
+                (int)($b['type'] !== SubjectInterface::TYPE_IP),
+            ]
         );
         return $subjects;
     }
 
     /**
+     * Formats a stored UTC date in the configured timezone.
+     *
      * @param string|null $utcDate "Y-m-d H:i:s" UTC as stored.
      * @return string In the configured timezone.
      */
@@ -141,6 +158,8 @@ class AlertPresenter
     }
 
     /**
+     * Returns what a finding applies to: its IP, its subject or the whole alert.
+     *
      * @param array $finding
      * @return string
      */
@@ -156,6 +175,8 @@ class AlertPresenter
     }
 
     /**
+     * Decodes the analysis JSON of an alert, or returns an empty array.
+     *
      * @param array $alert
      * @return array
      */

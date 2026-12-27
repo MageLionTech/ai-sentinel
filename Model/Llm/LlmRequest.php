@@ -44,6 +44,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the model to ask.
+     *
      * @return string
      */
     public function getModel(): string
@@ -52,6 +54,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the API base URL, or null for the provider default.
+     *
      * @return string|null
      */
     public function getBaseUrl(): ?string
@@ -60,6 +64,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the API key, if any.
+     *
      * @return string|null
      */
     public function getApiKey(): ?string
@@ -68,6 +74,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the request timeout in seconds.
+     *
      * @return int
      */
     public function getTimeout(): int
@@ -76,6 +84,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the maximum number of tokens of the answer.
+     *
      * @return int
      */
     public function getMaxTokens(): int
@@ -84,6 +94,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the sampling temperature.
+     *
      * @return float
      */
     public function getTemperature(): float
@@ -92,6 +104,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the system prompt.
+     *
      * @return string
      */
     public function getSystemPrompt(): string
@@ -100,6 +114,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the user message.
+     *
      * @return string
      */
     public function getUserContent(): string
@@ -108,6 +124,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the name of the expected answer schema.
+     *
      * @return string
      */
     public function getSchemaName(): string
@@ -116,6 +134,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the JSON schema the answer must follow.
+     *
      * @return array
      */
     public function getSchema(): array
@@ -124,6 +144,8 @@ class LlmRequest
     }
 
     /**
+     * Returns the structured output mode to use.
+     *
      * @return string
      */
     public function getStructuredOutput(): string

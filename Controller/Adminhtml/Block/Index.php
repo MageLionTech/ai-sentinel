@@ -16,7 +16,7 @@ use Magento\Framework\View\Result\Page;
 use Magento\Framework\View\Result\PageFactory;
 
 /**
- * Edge Blocks grid: every block applied in Fastly, active or not.
+ * Edge Blocks grid: every block applied in a block backend (Fastly, nginx, Cloudflare...), active or not.
  */
 class Index extends Action implements HttpGetActionInterface
 {
@@ -34,6 +34,8 @@ class Index extends Action implements HttpGetActionInterface
     }
 
     /**
+     * Renders the Edge Blocks grid page.
+     *
      * @return Page
      */
     public function execute(): Page

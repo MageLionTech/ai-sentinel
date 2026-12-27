@@ -72,6 +72,8 @@ class Receive implements HttpPostActionInterface, CsrfAwareActionInterface
     }
 
     /**
+     * Authorizes the webhook delivery and stores it, or answers 403.
+     *
      * @return Json
      */
     public function execute(): Json
@@ -85,6 +87,8 @@ class Receive implements HttpPostActionInterface, CsrfAwareActionInterface
     }
 
     /**
+     * Returns the requested source if the module, the source and the caller are all allowed.
+     *
      * @param string|null $remoteIp
      * @return InboundSourceInterface|null Null for every "403" case, on purpose indistinguishable.
      */
@@ -100,13 +104,19 @@ class Receive implements HttpPostActionInterface, CsrfAwareActionInterface
         }
         if (!$this->authenticator->isAuthorized($sourceCode, $this->request, $remoteIp)) {
             // Logged to file only: unauthenticated traffic must not be able to fill the database.
-            $this->logger->warning(sprintf('Webhook "%s": unauthorized request from %s', $sourceCode, $remoteIp ?? '?'));
+            $this->logger->warning(sprintf(
+                'Webhook "%s": unauthorized request from %s',
+                $sourceCode,
+                $remoteIp ?? '?'
+            ));
             return null;
         }
         return $source;
     }
 
     /**
+     * Stores the delivery, queues it for processing and answers with the matching status code.
+     *
      * @param InboundSourceInterface $source Already authorized.
      * @param string|null $remoteIp
      * @return Json
@@ -166,6 +176,8 @@ class Receive implements HttpPostActionInterface, CsrfAwareActionInterface
     }
 
     /**
+     * Builds a non-cacheable JSON response with the given status code.
+     *
      * @param int $code
      * @param array $data
      * @return Json
@@ -179,11 +191,15 @@ class Receive implements HttpPostActionInterface, CsrfAwareActionInterface
     }
 
     /**
+     * Returns the caller's User-Agent header, truncated, or null when missing.
+     *
      * @return string|null
      */
     private function getUserAgent(): ?string
     {
         $userAgent = $this->request->getHeader('User-Agent');
-        return is_string($userAgent) && $userAgent !== '' ? mb_substr($userAgent, 0, self::MAX_USER_AGENT_LENGTH) : null;
+        return is_string($userAgent) && $userAgent !== ''
+            ? mb_substr($userAgent, 0, self::MAX_USER_AGENT_LENGTH)
+            : null;
     }
 }

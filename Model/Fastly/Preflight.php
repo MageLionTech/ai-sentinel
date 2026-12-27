@@ -43,6 +43,8 @@ class Preflight
     }
 
     /**
+     * Checks that Fastly blocks would apply, using the cached result when allowed.
+     *
      * @param bool $useCache
      * @return array{ok: bool, rules_ok: bool, checked_at: string, version: int|null, acl_id: string|null,
      *     allowlist_acl_id: string|null, dictionary_id: string|null, checks: array[]} Each check: {label,
@@ -54,11 +56,18 @@ class Preflight
             return $cached;
         }
         $result = $this->run();
-        $this->cache->save($this->json->serialize($result), $this->cacheKey(), [self::CACHE_TAG], self::CACHE_LIFETIME);
+        $this->cache->save(
+            $this->json->serialize($result),
+            $this->cacheKey(),
+            [self::CACHE_TAG],
+            self::CACHE_LIFETIME
+        );
         return $result;
     }
 
     /**
+     * Returns the cached result of the last check.
+     *
      * @return array|null Last result, if still cached (never calls Fastly).
      */
     public function getCached(): ?array
@@ -72,6 +81,8 @@ class Preflight
     }
 
     /**
+     * Runs every check against the Fastly API.
+     *
      * @return array
      */
     private function run(): array
@@ -87,7 +98,10 @@ class Preflight
             'checks' => [],
         ];
         if (!$this->client->isConfigured()) {
-            $result['checks'][] = $this->fail(__('Credentials'), __('No Fastly service id or API token is configured.'));
+            $result['checks'][] = $this->fail(
+                __('Credentials'),
+                __('No Fastly service id or API token is configured.')
+            );
             return $result;
         }
         try {
@@ -105,6 +119,8 @@ class Preflight
     }
 
     /**
+     * Checks the rules dictionary and that the active VCL reads it.
+     *
      * @param array $result
      * @param string $vcl Generated VCL of the active version.
      * @return array
@@ -115,18 +131,40 @@ class Preflight
         $dictionary = $this->config->getFastlyRulesDictionary();
         $result['dictionary_id'] = $this->client->findDictionaryId($result['version'], $dictionary);
         if ($result['dictionary_id'] === null) {
-            $result['checks'][] = $this->fail(__('Rules dictionary'), __('The Edge Dictionary "%1" does not exist: user agent, fingerprint and path blocks are not available.', $dictionary), 'rules');
+            $result['checks'][] = $this->fail(
+                __('Rules dictionary'),
+                __(
+                    // phpcs:ignore Generic.Files.LineLength.TooLong
+                    'The Edge Dictionary "%1" does not exist: user agent, fingerprint and path blocks are not available.',
+                    $dictionary
+                ),
+                'rules'
+            );
             return $result;
         }
-        $result['checks'][] = $this->pass(__('Rules dictionary'), __('The Edge Dictionary "%1" exists.', $dictionary), 'rules');
+        $result['checks'][] = $this->pass(
+            __('Rules dictionary'),
+            __('The Edge Dictionary "%1" exists.', $dictionary),
+            'rules'
+        );
         $used = preg_match('/table\.(contains|lookup)\(\s*' . preg_quote($dictionary, '/') . '\b/', $vcl) === 1;
         $result['checks'][] = $used
             ? $this->pass(__('Rules VCL'), __('The active VCL reads the dictionary "%1".', $dictionary), 'rules')
-            : $this->fail(__('Rules VCL'), __('No active VCL reads the dictionary "%1": rules added to it would block nothing. Add the block rules VCL snippet first (see the module documentation).', $dictionary), 'rules');
+            : $this->fail(
+                __('Rules VCL'),
+                __(
+                    // phpcs:ignore Generic.Files.LineLength.TooLong
+                    'No active VCL reads the dictionary "%1": rules added to it would block nothing. Add the block rules VCL snippet first (see the module documentation).',
+                    $dictionary
+                ),
+                'rules'
+            );
         return $result;
     }
 
     /**
+     * Tells whether every check of the given scopes passed.
+     *
      * @param array[] $checks
      * @param string[] $scopes
      * @return bool
@@ -142,6 +180,8 @@ class Preflight
     }
 
     /**
+     * Checks the blocklist and allowlist ACLs and that the active VCL uses the blocklist.
+     *
      * @param array $result
      * @param string $vcl Generated VCL of the active version.
      * @return array
@@ -152,7 +192,11 @@ class Preflight
         $acl = $this->config->getFastlyBlocklistAcl();
         $result['acl_id'] = $this->client->findAclId($result['version'], $acl);
         if ($result['acl_id'] === null) {
-            $result['checks'][] = $this->fail(__('Blocklist ACL'), __('The Edge ACL "%1" does not exist in the active version.', $acl), 'ip');
+            $result['checks'][] = $this->fail(
+                __('Blocklist ACL'),
+                __('The Edge ACL "%1" does not exist in the active version.', $acl),
+                'ip'
+            );
             return $result;
         }
         $result['checks'][] = $this->pass(__('Blocklist ACL'), __('The Edge ACL "%1" exists.', $acl), 'ip');
@@ -161,18 +205,34 @@ class Preflight
         if ($allowlist !== '') {
             $result['allowlist_acl_id'] = $this->client->findAclId($result['version'], $allowlist);
             $result['checks'][] = $result['allowlist_acl_id'] === null
-                ? $this->fail(__('Allowlist ACL'), __('The Edge ACL "%1" does not exist: nothing would protect the allowlisted addresses.', $allowlist))
+                ? $this->fail(
+                    __('Allowlist ACL'),
+                    __(
+                        'The Edge ACL "%1" does not exist: nothing would protect the allowlisted addresses.',
+                        $allowlist
+                    )
+                )
                 : $this->pass(__('Allowlist ACL'), __('The Edge ACL "%1" exists.', $allowlist));
         }
 
         $used = preg_match('/~\s*' . preg_quote($acl, '/') . '\b/', $vcl) === 1;
         $result['checks'][] = $used
             ? $this->pass(__('Blocking VCL'), __('The active VCL checks addresses against "%1".', $acl), 'ip')
-            : $this->fail(__('Blocking VCL'), __('No active VCL uses the ACL "%1": entries added to it would block nothing. Add the blocking snippet first.', $acl), 'ip');
+            : $this->fail(
+                __('Blocking VCL'),
+                __(
+                    // phpcs:ignore Generic.Files.LineLength.TooLong
+                    'No active VCL uses the ACL "%1": entries added to it would block nothing. Add the blocking snippet first.',
+                    $acl
+                ),
+                'ip'
+            );
         return $result;
     }
 
     /**
+     * Builds a passed check.
+     *
      * @param mixed $label
      * @param mixed $detail
      * @param string $scope
@@ -184,6 +244,8 @@ class Preflight
     }
 
     /**
+     * Builds a failed check.
+     *
      * @param mixed $label
      * @param mixed $detail
      * @param string $scope
@@ -195,6 +257,8 @@ class Preflight
     }
 
     /**
+     * Returns the cache key of the check result.
+     *
      * @return string Per service and ACL, so a config change never reuses a stale result.
      */
     private function cacheKey(): string

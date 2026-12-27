@@ -30,6 +30,8 @@ class LlmResponse
     }
 
     /**
+     * Returns the decoded answer, or null if it could not be decoded.
+     *
      * @return array|null
      */
     public function getOutput(): ?array
@@ -38,6 +40,8 @@ class LlmResponse
     }
 
     /**
+     * Returns the answer text as received.
+     *
      * @return string
      */
     public function getRawOutput(): string
@@ -46,6 +50,8 @@ class LlmResponse
     }
 
     /**
+     * Returns the number of input tokens consumed.
+     *
      * @return int
      */
     public function getInputTokens(): int
@@ -54,6 +60,8 @@ class LlmResponse
     }
 
     /**
+     * Returns the number of output tokens consumed.
+     *
      * @return int
      */
     public function getOutputTokens(): int

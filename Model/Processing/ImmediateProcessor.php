@@ -48,6 +48,8 @@ class ImmediateProcessor
     }
 
     /**
+     * Schedules the event to be processed after the response, if PHP-FPM and the cap allow.
+     *
      * @param int $eventId
      * @return void
      */
@@ -58,8 +60,13 @@ class ImmediateProcessor
         }
         // Each inline processing holds a PHP-FPM worker for up to TIME_LIMIT_SECONDS: a burst of
         // deliveries must not starve the storefront. Beyond the cap the queue/cron take over.
-        if ($this->eventStorage->countProcessingSince(self::TIME_LIMIT_SECONDS) >= $this->config->getMaxImmediateProcessing()) {
-            $this->logger->info(sprintf('Event %d left to the queue: too many events are being processed inline.', $eventId));
+        if ($this->eventStorage->countProcessingSince(self::TIME_LIMIT_SECONDS)
+            >= $this->config->getMaxImmediateProcessing()
+        ) {
+            $this->logger->info(sprintf(
+                'Event %d left to the queue: too many events are being processed inline.',
+                $eventId
+            ));
             return;
         }
         if ($this->eventIds === []) {
@@ -86,7 +93,11 @@ class ImmediateProcessor
                 $this->eventProcessor->process($eventId);
             } catch (Throwable $exception) {
                 // EventProcessor never throws; this only guards the shutdown phase.
-                $this->logger->error(sprintf('Immediate processing of event %d failed: %s', $eventId, $exception->getMessage()));
+                $this->logger->error(sprintf(
+                    'Immediate processing of event %d failed: %s',
+                    $eventId,
+                    $exception->getMessage()
+                ));
             }
         }
     }

@@ -26,7 +26,8 @@ use MageLion\AiSentinel\Model\Network\CidrMatcher;
 class NerdGraphVerifier implements AutoBlockVerifierInterface
 {
     private const TIMEOUT = 10;
-    private const QUERY = 'query($account: Int!, $nrql: Nrql!) { actor { account(id: $account) { nrql(query: $nrql, timeout: 10) { results } } } }';
+    private const QUERY = 'query($account: Int!, $nrql: Nrql!) { actor { account(id: $account) { '
+        . 'nrql(query: $nrql, timeout: 10) { results } } } }';
 
     /**
      * @param Config $config
@@ -70,10 +71,16 @@ class NerdGraphVerifier implements AutoBlockVerifierInterface
         $minimum = $this->config->getNerdGraphMinRequests();
         return $count >= $minimum
             ? null
-            : (string)__('New Relic only confirms %1 request(s) from this address (minimum %2): the alert may be forged.', $count, $minimum);
+            : (string)__(
+                'New Relic only confirms %1 request(s) from this address (minimum %2): the alert may be forged.',
+                $count,
+                $minimum
+            );
     }
 
     /**
+     * Counts the requests logged in New Relic for the address with the configured NRQL.
+     *
      * @param string $ip Canonical IP (safe to quote: digits, hex, dots and colons only).
      * @return int
      * @throws GuzzleException
@@ -104,6 +111,8 @@ class NerdGraphVerifier implements AutoBlockVerifierInterface
     }
 
     /**
+     * Decodes a NerdGraph answer and returns its first NRQL result row.
+     *
      * @param string $json NerdGraph answer.
      * @return array First NRQL result row.
      * @throws \RuntimeException
@@ -115,7 +124,9 @@ class NerdGraphVerifier implements AutoBlockVerifierInterface
             throw new \RuntimeException('the answer is not JSON');
         }
         if (!empty($body['errors'])) {
-            throw new \RuntimeException(mb_strimwidth((string)($body['errors'][0]['message'] ?? 'unknown error'), 0, 200, '…'));
+            throw new \RuntimeException(
+                mb_strimwidth((string)($body['errors'][0]['message'] ?? 'unknown error'), 0, 200, '…')
+            );
         }
         $row = $body['data']['actor']['account']['nrql']['results'][0] ?? null;
         if (!is_array($row)) {

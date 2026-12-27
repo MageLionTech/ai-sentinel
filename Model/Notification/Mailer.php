@@ -60,6 +60,8 @@ class Mailer
     }
 
     /**
+     * Sends the email of one alert in the admin environment.
+     *
      * @param array $alert Alert row (already analysed).
      * @param array[] $subjects Subject rows.
      * @param string $kind One of the NotificationKind constants.
@@ -72,6 +74,8 @@ class Mailer
     }
 
     /**
+     * Sends the digest email of several alerts in the admin environment.
+     *
      * @param array[] $alerts Alert rows.
      * @return void
      * @throws LocalizedException
@@ -110,6 +114,8 @@ class Mailer
     }
 
     /**
+     * Builds the alert notification data and sends the email.
+     *
      * @param array $alert
      * @param array[] $subjects
      * @param string $kind
@@ -132,7 +138,10 @@ class Mailer
             'autoblock' => $this->getAutoBlockSection($alert, $subjects),
             'autoblock_enabled' => $this->config->isAutoBlockEnabled(),
         ];
-        $blocked = array_filter($notification['autoblock'], static fn(array $row): bool => $row['status'] === AutoBlocker::STATUS_BLOCKED);
+        $blocked = array_filter(
+            $notification['autoblock'],
+            static fn(array $row): bool => $row['status'] === AutoBlocker::STATUS_BLOCKED
+        );
         $this->send($this->config->getAlertTemplate(), [
             'subject_line' => sprintf(
                 '[AI Sentinel] %s%s · %s · #%d %s',
@@ -147,6 +156,8 @@ class Mailer
     }
 
     /**
+     * Builds the digest notification data and sends the email.
+     *
      * @param array[] $alerts
      * @return void
      * @throws LocalizedException
@@ -167,6 +178,8 @@ class Mailer
     }
 
     /**
+     * Sends a template email to the configured recipients.
+     *
      * @param string $templateId
      * @param array $vars
      * @return void
@@ -193,6 +206,8 @@ class Mailer
     }
 
     /**
+     * Builds the AI section of the alert email.
+     *
      * @param int $alertId
      * @param array[] $subjects
      * @return array|null Null when the AI analysis is off; otherwise the latest official attempt,
@@ -210,13 +225,17 @@ class Mailer
         }
         $presented = $this->aiResultPresenter->present($valid, $subjects);
         foreach ($presented['subjects'] as &$subject) {
-            $subject['action_label'] = $this->aiResultPresenter->getActionLabel((string)($subject['recommended_action'] ?? ''));
+            $subject['action_label'] = $this->aiResultPresenter->getActionLabel(
+                (string)($subject['recommended_action'] ?? '')
+            );
         }
         unset($subject);
         return ['available' => true] + $presented;
     }
 
     /**
+     * Builds the mitigation section of the alert email.
+     *
      * @param array $alert
      * @param array[] $subjects
      * @return array{platform: string, items: array[]} Only the subjects that need an action, at most
@@ -233,6 +252,8 @@ class Mailer
     }
 
     /**
+     * Builds the automatic blocking section of the alert email.
+     *
      * @param array $alert
      * @param array[] $subjects
      * @return array[] Automatic blocking decisions (IPs, then rules): subject, status, reason.
@@ -253,6 +274,8 @@ class Mailer
     }
 
     /**
+     * Builds the rows of the automatic rule block decisions.
+     *
      * @param array $alert
      * @return array[] Automatic rule block decisions (paths, user agents).
      */
@@ -262,12 +285,18 @@ class Mailer
         $rows = [];
         foreach (is_array($rules) ? $rules : [] as $decision) {
             $decision = (array)$decision + ['key' => '', 'status' => '', 'reason' => ''];
-            $rows[] = ['subject' => (string)$decision['key'], 'status' => (string)$decision['status'], 'reason' => (string)$decision['reason']];
+            $rows[] = [
+                'subject' => (string)$decision['key'],
+                'status' => (string)$decision['status'],
+                'reason' => (string)$decision['reason'],
+            ];
         }
         return $rows;
     }
 
     /**
+     * Explains why there is no valid AI analysis to show.
+     *
      * @param int $alertId
      * @return string Why there is no valid AI analysis to show.
      */
@@ -281,6 +310,8 @@ class Mailer
     }
 
     /**
+     * Returns the admin URL of the alert view.
+     *
      * @param int $alertId
      * @return string
      */

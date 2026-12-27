@@ -17,7 +17,7 @@ use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Exception\LocalizedException;
 
 /**
- * Grid mass action: removes the selected active blocks from Fastly. Only explicitly selected ids
+ * Grid mass action: removes the selected active blocks from their block backend. Only explicitly selected ids
  * are accepted (never "select all" by filter): unblocking is done knowingly.
  */
 class MassRevoke extends Action implements HttpPostActionInterface
@@ -36,13 +36,17 @@ class MassRevoke extends Action implements HttpPostActionInterface
     }
 
     /**
+     * Removes the selected blocks and redirects back to the blocks grid.
+     *
      * @return ResultInterface
      */
     public function execute(): ResultInterface
     {
         $ids = array_filter(array_map('intval', (array)$this->getRequest()->getParam('selected', [])));
         if ($ids === []) {
-            $this->messageManager->addErrorMessage(__('Select the blocks to remove (one by one, not with "select all").'));
+            $this->messageManager->addErrorMessage(
+                __('Select the blocks to remove (one by one, not with "select all").')
+            );
             return $this->resultRedirectFactory->create()->setPath('*/*/index');
         }
         $actor = 'admin:' . $this->_auth->getUser()->getUserName();
@@ -56,7 +60,7 @@ class MassRevoke extends Action implements HttpPostActionInterface
             }
         }
         if ($done > 0) {
-            $this->messageManager->addSuccessMessage(__('%1 block(s) removed from Fastly.', $done));
+            $this->messageManager->addSuccessMessage(__('%1 block(s) removed.', $done));
         }
         return $this->resultRedirectFactory->create()->setPath('*/*/index');
     }
