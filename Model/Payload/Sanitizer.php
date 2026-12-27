@@ -22,6 +22,8 @@ class Sanitizer
     private const MAX_KEY_LENGTH = 64;
 
     /**
+     * Recursively bounds a value in depth, list size and string length.
+     *
      * @param mixed $value
      * @param int $depth
      * @return mixed Scalar, null or array; anything else becomes null.
@@ -50,6 +52,8 @@ class Sanitizer
     }
 
     /**
+     * Cleans a string to valid UTF-8 without control characters and truncates it.
+     *
      * @param string $value
      * @param int $maxLength
      * @return string Valid UTF-8, no control characters, at most $maxLength characters.

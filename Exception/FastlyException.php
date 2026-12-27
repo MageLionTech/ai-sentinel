@@ -9,33 +9,9 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Exception;
 
-use Magento\Framework\Exception\LocalizedException;
-
 /**
- * The Fastly API could not be reached, refused the request or answered something unexpected.
+ * A Fastly API call failed (with the HTTP status, when there was an answer).
  */
-class FastlyException extends LocalizedException
+class FastlyException extends BlockBackendException
 {
-    /**
-     * @var int HTTP status of the answer (0 when there was none).
-     */
-    private int $httpStatus = 0;
-
-    /**
-     * @param int $status
-     * @return $this
-     */
-    public function setHttpStatus(int $status): self
-    {
-        $this->httpStatus = $status;
-        return $this;
-    }
-
-    /**
-     * @return int
-     */
-    public function getHttpStatus(): int
-    {
-        return $this->httpStatus;
-    }
 }

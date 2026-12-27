@@ -34,6 +34,8 @@ class Index extends Action implements HttpGetActionInterface
     }
 
     /**
+     * Renders the audit log page.
+     *
      * @return Page
      */
     public function execute(): Page

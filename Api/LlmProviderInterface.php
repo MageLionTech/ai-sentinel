@@ -22,11 +22,15 @@ use MageLion\AiSentinel\Model\Llm\LlmResponse;
 interface LlmProviderInterface
 {
     /**
+     * Returns the provider code used to select it in the configuration.
+     *
      * @return string
      */
     public function getCode(): string;
 
     /**
+     * Sends the request to the LLM API and returns its answer.
+     *
      * @param LlmRequest $request
      * @return LlmResponse
      * @throws LlmException When the call fails or the answer has no content.

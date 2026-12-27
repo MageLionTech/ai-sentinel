@@ -29,6 +29,8 @@ class BaseLevelResolver
     }
 
     /**
+     * Resolves the base severity level from the condition overrides or the source priority.
+     *
      * @param string|null $sourcePriority e.g. "CRITICAL".
      * @param string|null $conditionName
      * @return array{level: int, reason: string, value: string} "value" is the matched override text

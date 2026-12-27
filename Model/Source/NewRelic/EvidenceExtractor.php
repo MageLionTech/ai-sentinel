@@ -54,6 +54,8 @@ class EvidenceExtractor implements EvidenceExtractorInterface
     }
 
     /**
+     * Extracts the requested URLs from the per-IP and the global URL enrichments.
+     *
      * @param array $context
      * @return array[]
      */
@@ -70,6 +72,8 @@ class EvidenceExtractor implements EvidenceExtractorInterface
     }
 
     /**
+     * Extracts the per-IP profiles, keeping the first enrichment that describes each IP.
+     *
      * @param array $context
      * @return array[]
      */
@@ -86,6 +90,8 @@ class EvidenceExtractor implements EvidenceExtractorInterface
     }
 
     /**
+     * Reads the URL, status and count of each enrichment row.
+     *
      * @param mixed $rows
      * @param bool $perIp Whether the rows carry the IP they belong to.
      * @return array<int, array{ip: ?string, url: string, status: ?int, count: int}>
@@ -114,6 +120,8 @@ class EvidenceExtractor implements EvidenceExtractorInterface
     }
 
     /**
+     * Reads the request count, 404 and origin ratios and user agent of each IP row.
+     *
      * @param mixed $rows
      * @return array<int, array{ip: string, requests: ?int, pct_404: ?float, pct_origin: ?float, user_agent: ?string}>
      */
@@ -146,6 +154,8 @@ class EvidenceExtractor implements EvidenceExtractorInterface
     }
 
     /**
+     * Returns the enrichment rows, unwrapping the workflow "result" list.
+     *
      * @param mixed $rows
      * @return array[] Only the rows that are arrays.
      */
@@ -163,6 +173,8 @@ class EvidenceExtractor implements EvidenceExtractorInterface
     }
 
     /**
+     * Returns the first valid IP of the row's IP fields.
+     *
      * @param array $row
      * @return string|null Canonical IP.
      */
@@ -182,6 +194,8 @@ class EvidenceExtractor implements EvidenceExtractorInterface
     }
 
     /**
+     * Returns the first non-empty string among the row's fields.
+     *
      * @param array $row
      * @param string[] $fields
      * @return string|null
@@ -197,6 +211,8 @@ class EvidenceExtractor implements EvidenceExtractorInterface
     }
 
     /**
+     * Returns the first numeric value among the row's fields.
+     *
      * @param array $row
      * @param string[] $fields
      * @return float|null

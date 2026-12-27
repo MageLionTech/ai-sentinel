@@ -28,6 +28,8 @@ class BatchDeleter
     }
 
     /**
+     * Deletes the rows older than the given number of days, in batches.
+     *
      * @param string $table Resolved table name.
      * @param string $dateColumn
      * @param string $idColumn Primary key, to delete in a stable order.

@@ -39,7 +39,10 @@ class Other extends AbstractPlaybook
     protected function blockIp(Target $target): array
     {
         return $this->generic(
-            (string)__('Block the address below in the CDN, WAF, load balancer or firewall in front of the store (at the edge if possible: cached pages never reach Magento).'),
+            (string)__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
+                'Block the address below in the CDN, WAF, load balancer or firewall in front of the store (at the edge if possible: cached pages never reach Magento).'
+            ),
             (string)$target->getCidr()
         );
     }
@@ -75,6 +78,8 @@ class Other extends AbstractPlaybook
     }
 
     /**
+     * Builds a generic step plus the project-specific instructions from the configuration.
+     *
      * @param string $text
      * @param string|null $code
      * @return array

@@ -26,6 +26,8 @@ class VerdictValidator
     private const MAX_SUMMARY_LENGTH = 1000;
 
     /**
+     * Validates the decoded LLM answer, filling unanswered subjects with an unknown verdict.
+     *
      * @param array|null $output Decoded answer.
      * @param int[] $references Reference => subject id, as sent.
      * @param string[] $subjectTypes Subject id => subject type.
@@ -54,6 +56,8 @@ class VerdictValidator
     }
 
     /**
+     * Validates the answered subjects, ignoring unknown and duplicated references.
+     *
      * @param array $items Answered subjects.
      * @param int[] $references
      * @param string[] $subjectTypes
@@ -80,6 +84,8 @@ class VerdictValidator
     }
 
     /**
+     * Returns the trimmed and truncated summary of the answer, or an empty string.
+     *
      * @param array|null $output
      * @return string
      */
@@ -90,6 +96,8 @@ class VerdictValidator
     }
 
     /**
+     * Returns the verdict if it is one of the allowed values, null otherwise.
+     *
      * @param mixed $value
      * @return string|null
      */
@@ -99,6 +107,8 @@ class VerdictValidator
     }
 
     /**
+     * Returns the confidence as a float if it is a number between 0 and 1.
+     *
      * @param mixed $value
      * @return float|null Null unless it is a number between 0 and 1.
      */
@@ -108,6 +118,8 @@ class VerdictValidator
     }
 
     /**
+     * Returns the subject reference of an answered item, if it is a string.
+     *
      * @param mixed $item
      * @return string|null
      */
@@ -117,6 +129,8 @@ class VerdictValidator
     }
 
     /**
+     * Validates the verdict of one subject, falling back to unknown when it is invalid.
+     *
      * @param array $item
      * @param string $type Subject type.
      * @param string[] $errors
@@ -152,6 +166,8 @@ class VerdictValidator
     }
 
     /**
+     * Validates the suggested mitigation type against the verdict and the subject type.
+     *
      * @param mixed $mitigation
      * @param string $verdict
      * @param string $type Subject type.
@@ -172,6 +188,8 @@ class VerdictValidator
     }
 
     /**
+     * Returns the trimmed and truncated text, or an empty string if it is not a string.
+     *
      * @param mixed $value
      * @param int $maxLength
      * @return string
@@ -182,6 +200,8 @@ class VerdictValidator
     }
 
     /**
+     * Validates the recommended action against the verdict and the subject type.
+     *
      * @param mixed $action
      * @param string $verdict
      * @param string $type
@@ -199,6 +219,8 @@ class VerdictValidator
     }
 
     /**
+     * Returns the block scope, "none" when invalid or the subject is not an IP.
+     *
      * @param mixed $scope
      * @param string $type
      * @return string
@@ -212,6 +234,8 @@ class VerdictValidator
     }
 
     /**
+     * Returns the non-empty reasons, truncated and limited in number.
+     *
      * @param mixed $reasons
      * @return string[]
      */
@@ -230,6 +254,8 @@ class VerdictValidator
     }
 
     /**
+     * Builds an unknown verdict with the given reason.
+     *
      * @param string $reason
      * @return array
      */

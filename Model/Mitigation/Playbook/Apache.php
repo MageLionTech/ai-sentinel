@@ -41,7 +41,10 @@ class Apache extends AbstractPlaybook
             'prerequisites' => [
                 $this->step(
                     (string)__('Real client IP'),
-                    (string)__('Behind a CDN, load balancer or proxy, enable mod_remoteip with the proxy addresses; otherwise the rule compares with the proxy address.'),
+                    (string)__(
+                        // phpcs:ignore Generic.Files.LineLength.TooLong
+                        'Behind a CDN, load balancer or proxy, enable mod_remoteip with the proxy addresses; otherwise the rule compares with the proxy address.'
+                    ),
                     "RemoteIPHeader X-Forwarded-For\nRemoteIPInternalProxy 10.0.0.0/8"
                 ),
             ],
@@ -49,10 +52,17 @@ class Apache extends AbstractPlaybook
                 $this->step(
                     (string)__('Deny rule'),
                     (string)__('In the virtual host (then reload Apache) or in the .htaccess of the document root:'),
-                    "# " . $target->getComment() . "\n<RequireAll>\n    Require all granted\n    Require not ip " . $target->getCidr() . "\n</RequireAll>"
+                    "# " . $target->getComment()
+                    . "\n<RequireAll>\n    Require all granted\n    Require not ip " . $target->getCidr()
+                    . "\n</RequireAll>"
                 ),
             ],
-            'undo' => [$this->step((string)__('Unblock'), (string)__('Remove the "Require not ip" line (and reload Apache if it was in the virtual host).'))],
+            'undo' => [
+                $this->step(
+                    (string)__('Unblock'),
+                    (string)__('Remove the "Require not ip" line (and reload Apache if it was in the virtual host).')
+                ),
+            ],
         ];
     }
 
@@ -65,8 +75,12 @@ class Apache extends AbstractPlaybook
             'steps' => [
                 $this->step(
                     (string)__('Deny by user agent'),
-                    (string)__('In the virtual host or .htaccess. Check first that no legitimate client shares the user agent.'),
-                    'SetEnvIfNoCase User-Agent "' . $this->userAgentPattern($target) . "\" aisentinel_block\n<RequireAll>\n    Require all granted\n    Require not env aisentinel_block\n</RequireAll>"
+                    (string)__(
+                        'In the virtual host or .htaccess. Check first that no legitimate client shares the user agent.'
+                    ),
+                    'SetEnvIfNoCase User-Agent "' . $this->userAgentPattern($target)
+                    . "\" aisentinel_block\n<RequireAll>\n    Require all granted\n"
+                    . "    Require not env aisentinel_block\n</RequireAll>"
                 ),
             ],
             'undo' => [$this->step((string)__('Unblock'), (string)__('Remove both directives.'))],
@@ -96,7 +110,12 @@ class Apache extends AbstractPlaybook
     protected function rateLimit(Target $target): array
     {
         return [
-            'notes' => [(string)__('Apache has no reliable built-in rate limiting: do it at the CDN or load balancer, or with mod_evasive / mod_qos.')],
+            'notes' => [
+                (string)__(
+                    // phpcs:ignore Generic.Files.LineLength.TooLong
+                    'Apache has no reliable built-in rate limiting: do it at the CDN or load balancer, or with mod_evasive / mod_qos.'
+                ),
+            ],
         ];
     }
 }

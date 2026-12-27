@@ -44,8 +44,10 @@ class EventStorage
     }
 
     /**
-     * Stores a delivery, or counts it again if the exact same body was already received from the
-     * same source (sources retry on timeouts, so duplicates are expected and harmless).
+     * Stores a delivery, or counts it again if the same body was already received from the source.
+     *
+     * The body must be exactly the same and come from the same source (sources retry on timeouts, so
+     * duplicates are expected and harmless).
      *
      * @param string $sourceCode
      * @param string $payload
@@ -91,6 +93,8 @@ class EventStorage
     }
 
     /**
+     * Counts the events first received in the last given seconds.
+     *
      * @param int $seconds
      * @param string|null $sourceCode Only that source's events, or every source.
      * @return int Events first received in the last $seconds (duplicates not counted again).
@@ -108,6 +112,8 @@ class EventStorage
     }
 
     /**
+     * Counts the events claimed for processing in the last given seconds.
+     *
      * @param int $seconds
      * @return int Events being processed that were claimed in the last $seconds.
      */
@@ -142,6 +148,8 @@ class EventStorage
     }
 
     /**
+     * Loads an event row by id.
+     *
      * @param int $eventId
      * @return array|null
      */
@@ -155,6 +163,8 @@ class EventStorage
     }
 
     /**
+     * Marks an event as processed with its outcome and alert.
+     *
      * @param int $eventId
      * @param string $outcome
      * @param int|null $alertId
@@ -219,6 +229,8 @@ class EventStorage
     }
 
     /**
+     * Returns the ids of received events still waiting for processing, oldest first.
+     *
      * @param int $olderThanSeconds Only events received at least this long ago (fresh ones belong to the queue).
      * @param int $limit
      * @return int[]
@@ -254,6 +266,8 @@ class EventStorage
     }
 
     /**
+     * Returns the events linked to an alert.
+     *
      * @param int $alertId
      * @return array[] Events of the alert, oldest first.
      */
@@ -266,6 +280,8 @@ class EventStorage
     }
 
     /**
+     * Deletes the events received more than the given number of days ago.
+     *
      * @param int $days
      * @return int Deleted rows.
      */
@@ -275,6 +291,8 @@ class EventStorage
     }
 
     /**
+     * Returns the id of the event with the given deduplication key, if any.
+     *
      * @param string $dedupeKey
      * @return int|null
      */
@@ -289,6 +307,8 @@ class EventStorage
     }
 
     /**
+     * Returns the database connection.
+     *
      * @return AdapterInterface
      */
     private function getConnection(): AdapterInterface
@@ -297,6 +317,8 @@ class EventStorage
     }
 
     /**
+     * Returns the full name of the event table.
+     *
      * @return string
      */
     private function getTable(): string

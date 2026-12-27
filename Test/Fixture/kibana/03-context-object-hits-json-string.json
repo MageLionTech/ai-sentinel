@@ -1,0 +1,28 @@
+{
+  "rule": {
+    "id": "wp-probe-rule",
+    "name": "Rutas de WordPress",
+    "tags": [
+      "high",
+      "magento"
+    ],
+    "url": ""
+  },
+  "alert": {
+    "id": "query matched",
+    "uuid": "0e4c1b7a-2f3d-4a5b-9c6d-7e8f9a0b1c2d",
+    "actionGroup": "query matched",
+    "actionGroupName": "Query matched",
+    "flapping": false
+  },
+  "date": "2026-12-27T11:02:00.000Z",
+  "kibanaBaseUrl": "",
+  "context": {
+    "conditions": "Number of matching documents is greater than 2",
+    "hits": "[{\"_id\": \"a1\", \"_source\": {\"client.ip\": \"198.51.100.23\", \"url.original\": \"/wp-login.php\", \"http.response.status_code\": \"404\", \"user_agent.original\": \"Mozilla/5.0 (compatible; Scanner/1.0)\"}}, {\"_id\": \"a2\", \"_source\": {\"client_ip\": \"198.51.100.23\", \"request_uri\": \"/xmlrpc.php\", \"status\": 404, \"http_user_agent\": \"Mozilla/5.0 (compatible; Scanner/1.0)\"}}, {\"_id\": \"a3\", \"fields\": {\"source.ip\": [\"2001:db8::7\"], \"url.path\": [\"/admin\"], \"http.response.status_code\": [401], \"user_agent.original\": [\"curl/8.5.0\"]}}, {\"_id\": \"a4\", \"_source\": {\"client\": {\"ip\": \"999.1.1.1\"}, \"url\": {\"original\": \"/ignored\"}}}]",
+    "link": "",
+    "message": "Document count is 4 in the last 10m.",
+    "title": "rule 'Rutas de WordPress' matched query",
+    "value": 4
+  }
+}

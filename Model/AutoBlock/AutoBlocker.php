@@ -28,9 +28,9 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Automatic blocking in Fastly for critical attacks, in real time (right after the alert is
- * analysed): IPs here, and then paths and user agents through RuleAutoBlocker. TLS fingerprints are
- * never blocked automatically (shared by too many clients).
+ * Automatic blocking in the configured block backend (Fastly, nginx, Cloudflare...) for critical attacks,
+ * in real time (right after the alert is analysed): IPs here, and then paths and user agents through
+ * RuleAutoBlocker. TLS fingerprints are never blocked automatically (shared by too many clients).
  *
  * An IP is blocked automatically only if ALL of these hold:
  *  - the alert is open (a closed alert, including one received already closed, never triggers actions);
@@ -40,10 +40,10 @@ use Throwable;
  *  - it does not claim to be a search engine or link-preview bot;
  *  - every registered verifier agrees;
  *  - the circuit breaker (maximum automatic blocks per hour, IPs and rules together) has not tripped;
- *  - BlockManager's safeguards pass: not internal, not allowlisted (module and Fastly), no recent
- *    orders (never confirmed automatically), and Fastly is ready.
+ *  - BlockManager's safeguards pass: not internal, not allowlisted (module and backend), no recent
+ *    orders (never confirmed automatically), and the backend is ready.
  * Anything else leaves the address to a human, with the reason recorded in the subject and shown in
- * the alert and the email. In dry-run mode the decision is recorded but nothing reaches Fastly.
+ * the alert and the email. In dry-run mode the decision is recorded but nothing reaches the backend.
  * Never throws.
  */
 class AutoBlocker
@@ -91,13 +91,18 @@ class AutoBlocker
     }
 
     /**
+     * Decides and records the automatic block of every candidate IP of an open alert.
+     *
      * @param int $alertId
      * @param string|null $trigger Outcome that requested the follow-up.
      * @return void
      */
     public function handle(int $alertId, ?string $trigger): void
     {
-        if (!$this->config->isEnabled() || !$this->config->isAutoBlockEnabled() || !in_array($trigger, self::TRIGGERS, true)) {
+        if (!$this->config->isEnabled()
+            || !$this->config->isAutoBlockEnabled()
+            || !in_array($trigger, self::TRIGGERS, true)
+        ) {
             return;
         }
         try {
@@ -110,16 +115,25 @@ class AutoBlocker
             $subjects = $this->alertStorage->getSubjects($alertId);
             foreach ($subjects as $subject) {
                 if ($this->isCandidate($subject)) {
-                    $this->record($alert, $subject, $this->decide($alert, $subject, $verdicts[(int)$subject['subject_id']] ?? null, $evidence));
+                    $this->record(
+                        $alert,
+                        $subject,
+                        $this->decide($alert, $subject, $verdicts[(int)$subject['subject_id']] ?? null, $evidence)
+                    );
                 }
             }
             $this->ruleAutoBlocker->handle($alert, $subjects, $verdicts, $evidence);
         } catch (Throwable $exception) {
-            $this->logger->error(sprintf('Automatic blocking of alert %d failed: %s', $alertId, $exception->getMessage()), ['exception' => $exception]);
+            $this->logger->error(
+                sprintf('Automatic blocking of alert %d failed: %s', $alertId, $exception->getMessage()),
+                ['exception' => $exception]
+            );
         }
     }
 
     /**
+     * Checks whether a subject is an IP eligible for automatic blocking.
+     *
      * @param array $subject
      * @return bool An IP rated at the configured level or higher, not decided yet.
      */
@@ -132,6 +146,8 @@ class AutoBlocker
     }
 
     /**
+     * Decides whether to block a subject IP and applies the decision.
+     *
      * @param array $alert
      * @param array $subject
      * @param array|null $verdict Validated AI verdict of the subject.
@@ -144,19 +160,22 @@ class AutoBlocker
             // Always the single address: a wider scope suggested by the AI is left to a human (it would
             // also block every other host of the network, whose orders and allowlists cannot be checked).
             $cidr = $this->safeguards->normalize($this->cidr((string)$subject['value']))['cidr'];
+            $target = $this->blockManager->getIpTarget();
         } catch (LocalizedException $exception) {
             return $this->decision(self::STATUS_SKIPPED, $exception->getMessage());
         }
-        if ($this->mitigationStorage->findActive(MitigationStorage::TARGET_FASTLY_ACL, $cidr) !== null) {
+        if ($this->mitigationStorage->findActive($target, $cidr) !== null) {
             return $this->decision(self::STATUS_ALREADY_BLOCKED, (string)__('The address is already blocked.'));
         }
         $refusal = $this->findRefusal($alert, $subject, $verdict, $evidence);
         return $refusal !== null
             ? $this->decision(self::STATUS_SKIPPED, $refusal)
-            : $this->apply($alert, $cidr, (array)$verdict);
+            : $this->apply($alert, $target, $cidr, (array)$verdict);
     }
 
     /**
+     * Runs the automatic blocking checks and returns the first refusal.
+     *
      * @param array $alert
      * @param array $subject
      * @param array|null $verdict
@@ -172,14 +191,17 @@ class AutoBlocker
     }
 
     /**
+     * Blocks the address, or simulates it in dry-run mode.
+     *
      * @param array $alert
+     * @param string $target Stored target of IP blocks in the configured backend.
      * @param string $cidr
      * @param array $verdict
      * @return array
      */
-    private function apply(array $alert, string $cidr, array $verdict): array
+    private function apply(array $alert, string $target, string $cidr, array $verdict): array
     {
-        $ttl = $this->policy->ttlFor(MitigationStorage::TARGET_FASTLY_ACL, $cidr);
+        $ttl = $this->policy->ttlFor($target, $cidr);
         $reason = sprintf(
             'Automatic: AI %s (%.2f), rules %s, alert #%d',
             $verdict['verdict'],
@@ -190,16 +212,38 @@ class AutoBlocker
         try {
             if (!$this->config->isAutoBlockLive()) {
                 $record = $this->blockManager->simulate($cidr, $ttl, (int)$alert['alert_id'], $reason, self::ACTOR);
-                return $this->decision(self::STATUS_DRY_RUN, (string)__('Dry run: it would have been blocked for %1 hours.', $ttl), (int)$record['mitigation_id']);
+                return $this->decision(
+                    self::STATUS_DRY_RUN,
+                    (string)__('Dry run: it would have been blocked for %1 hours.', $ttl),
+                    (int)$record['mitigation_id']
+                );
             }
-            $block = $this->blockManager->block($cidr, $ttl, (int)$alert['alert_id'], $reason, self::ACTOR, false, MitigationStorage::ORIGIN_AUTO);
-            return $this->decision(self::STATUS_BLOCKED, (string)__('Blocked in Fastly until %1 UTC.', $block['expires_at']), (int)$block['mitigation_id']);
+            $block = $this->blockManager->block(
+                $cidr,
+                $ttl,
+                (int)$alert['alert_id'],
+                $reason,
+                self::ACTOR,
+                false,
+                MitigationStorage::ORIGIN_AUTO
+            );
+            return $this->decision(
+                self::STATUS_BLOCKED,
+                (string)__(
+                    'Blocked in %1 until %2 UTC.',
+                    $this->blockManager->getBackend()->getLabel(),
+                    $block['expires_at']
+                ),
+                (int)$block['mitigation_id']
+            );
         } catch (LocalizedException $exception) {
             return $this->decision(self::STATUS_SKIPPED, $exception->getMessage());
         }
     }
 
     /**
+     * Returns the single-host CIDR of an IP.
+     *
      * @param string $ip
      * @return string
      */
@@ -209,6 +253,8 @@ class AutoBlocker
     }
 
     /**
+     * Stores the decision on the subject and writes it to the audit log.
+     *
      * @param array $alert
      * @param array $subject
      * @param array $decision
@@ -228,12 +274,18 @@ class AutoBlocker
             sprintf('Automatic blocking of %s: %s', $subject['value'], $decision['reason']),
             AuditLogger::ENTITY_ALERT,
             (int)$alert['alert_id'],
-            ['subject' => $subject['value'], 'mitigation_id' => $decision['mitigation_id'], 'live' => $this->config->isAutoBlockLive()],
+            [
+                'subject' => $subject['value'],
+                'mitigation_id' => $decision['mitigation_id'],
+                'live' => $this->config->isAutoBlockLive(),
+            ],
             self::ACTOR
         );
     }
 
     /**
+     * Builds a decision array.
+     *
      * @param string $status
      * @param string $reason
      * @param int|null $mitigationId
@@ -245,6 +297,8 @@ class AutoBlocker
     }
 
     /**
+     * Returns the latest valid official AI verdicts of an alert.
+     *
      * @param int $alertId
      * @return array[] Latest valid official AI verdict by subject id.
      */
@@ -266,6 +320,8 @@ class AutoBlocker
     }
 
     /**
+     * Extracts the evidence from the alert context with the source's extractor.
+     *
      * @param array $alert
      * @return Evidence
      */
@@ -276,6 +332,8 @@ class AutoBlocker
     }
 
     /**
+     * Decodes a stored JSON value, returning an empty array when it is missing or invalid.
+     *
      * @param string|null $json
      * @return array
      */

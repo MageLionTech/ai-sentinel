@@ -20,8 +20,9 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Blocks an address (--rule: a bot name, user agent, TLS fingerprint or path) in Fastly, with the
- * same checks and record as the admin button, or removes a block.
+ * Blocks an address (--rule: a bot name, user agent, TLS fingerprint or path) in the configured block
+ * backend (Fastly, nginx, Cloudflare...), with the same checks and record as the admin button, or removes
+ * a block.
  * Meant for operators and for the first real test on staging (192.0.2.10, a documentation address).
  */
 class BlockCommand extends Command
@@ -49,14 +50,27 @@ class BlockCommand extends Command
     protected function configure(): void
     {
         $this->setName('magelion:aisentinel:block')
-            ->setDescription('Blocks an IP (or --rule=uatoken:<bot>|ua:<user agent>|ja3:|ja4:|path:<path>) in Fastly with a TTL, or removes a block (--unblock=<id>).')
+            ->setDescription(
+                'Blocks an IP (or --rule=uatoken:<bot>|ua:<user agent>|ja3:|ja4:|path:<path>) in the block backend'
+                . ' with a TTL, or removes a block (--unblock=<id>).'
+            )
             ->addArgument(self::ARG_ADDRESS, InputArgument::OPTIONAL, 'IP address (or IPv6 /64) to block')
             ->addOption(self::OPT_TTL, null, InputOption::VALUE_REQUIRED, 'Hours', '24')
             ->addOption(self::OPT_REASON, null, InputOption::VALUE_REQUIRED, 'Reason', '')
             ->addOption(self::OPT_ALERT, null, InputOption::VALUE_REQUIRED, 'Related alert id')
-            ->addOption(self::OPT_CONFIRM, null, InputOption::VALUE_NONE, 'Block even if the address placed recent orders')
+            ->addOption(
+                self::OPT_CONFIRM,
+                null,
+                InputOption::VALUE_NONE,
+                'Block even if the address placed recent orders'
+            )
             ->addOption(self::OPT_UNBLOCK, null, InputOption::VALUE_REQUIRED, 'Id of the block to remove')
-            ->addOption(self::OPT_RULE, null, InputOption::VALUE_REQUIRED, 'Rule instead of an address, "<kind>:<value>" (kinds: uatoken, ua, ja3, ja4, path)');
+            ->addOption(
+                self::OPT_RULE,
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Rule instead of an address, "<kind>:<value>" (kinds: uatoken, ua, ja3, ja4, path)'
+            );
         parent::configure();
     }
 
@@ -68,12 +82,18 @@ class BlockCommand extends Command
         try {
             if ($input->getOption(self::OPT_UNBLOCK) !== null) {
                 $block = $this->blockManager->unblock((int)$input->getOption(self::OPT_UNBLOCK), 'cli');
-                $output->writeln(sprintf('<info>Block #%d (%s) removed.</info>', $block['mitigation_id'], $block['value']));
+                $output->writeln(sprintf(
+                    '<info>Block #%d (%s) removed.</info>',
+                    $block['mitigation_id'],
+                    $block['value']
+                ));
                 return Cli::RETURN_SUCCESS;
             }
             $block = $this->applyBlock($input);
             if ($block === null) {
-                $output->writeln('<error>Pass an address to block, --rule=<kind>:<value>, or --unblock=<block id>.</error>');
+                $output->writeln(
+                    '<error>Pass an address to block, --rule=<kind>:<value>, or --unblock=<block id>.</error>'
+                );
                 return Cli::RETURN_FAILURE;
             }
         } catch (BlockConfirmationRequiredException $exception) {
@@ -84,17 +104,20 @@ class BlockCommand extends Command
             return Cli::RETURN_FAILURE;
         }
         $output->writeln(sprintf(
-            '<info>Block #%d: %s %s until %s UTC (Fastly: %s).</info>',
+            '<info>Block #%d: %s %s until %s UTC (%s: %s).</info>',
             $block['mitigation_id'],
             $block['value'],
             $block['status'],
             $block['expires_at'],
+            $block['target'],
             $block['entry_id'] ?? '-'
         ));
         return Cli::RETURN_SUCCESS;
     }
 
     /**
+     * Blocks the address or rule given on the command line.
+     *
      * @param InputInterface $input
      * @return array|null Null when nothing to block was given.
      * @throws LocalizedException

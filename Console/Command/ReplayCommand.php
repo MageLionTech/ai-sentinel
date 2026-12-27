@@ -64,9 +64,18 @@ class ReplayCommand extends Command
     {
         $this->setName('magelion:aisentinel:replay')
             ->setDescription('Ingests saved webhook payloads (JSON files) as if the source had sent them.')
-            ->addArgument(self::ARG_FILES, InputArgument::REQUIRED | InputArgument::IS_ARRAY, 'JSON files, processed in the given order')
+            ->addArgument(
+                self::ARG_FILES,
+                InputArgument::REQUIRED | InputArgument::IS_ARRAY,
+                'JSON files, processed in the given order'
+            )
             ->addOption(self::OPT_SOURCE, null, InputOption::VALUE_REQUIRED, 'Source code', 'newrelic')
-            ->addOption(self::OPT_SYNC, null, InputOption::VALUE_NONE, 'Process each event right away instead of leaving it to the queue consumer');
+            ->addOption(
+                self::OPT_SYNC,
+                null,
+                InputOption::VALUE_NONE,
+                'Process each event right away instead of leaving it to the queue consumer'
+            );
         parent::configure();
     }
 
@@ -86,7 +95,9 @@ class ReplayCommand extends Command
             return Cli::RETURN_FAILURE;
         }
         if (!$this->config->isEnabled()) {
-            $output->writeln('<comment>Note: the module is disabled, the webhook would answer 403. Replaying anyway.</comment>');
+            $output->writeln(
+                '<comment>Note: the module is disabled, the webhook would answer 403. Replaying anyway.</comment>'
+            );
         }
 
         $sync = (bool)$input->getOption(self::OPT_SYNC);
@@ -105,6 +116,8 @@ class ReplayCommand extends Command
     }
 
     /**
+     * Ingests a stored payload file and optionally processes the resulting event.
+     *
      * @param InboundSourceInterface $source
      * @param string $file
      * @param bool $sync

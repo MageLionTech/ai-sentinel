@@ -52,6 +52,8 @@ class EventProcessor
     }
 
     /**
+     * Processes a stored event into an alert and runs its follow-up.
+     *
      * @param int $eventId
      * @return string|null Outcome, or null if the event was not processed now (already claimed,
      *     missing, or failed and left for a retry).
@@ -87,6 +89,8 @@ class EventProcessor
         return $result['outcome'];
     }
     /**
+     * Marks an event as rejected, logging and auditing it.
+     *
      * @param int $eventId
      * @param InvalidPayloadException $exception
      * @return void
@@ -104,6 +108,8 @@ class EventProcessor
     }
 
     /**
+     * Stores and logs a processing error, auditing it when it is not retried anymore.
+     *
      * @param int $eventId
      * @param Throwable $exception
      * @return void
@@ -133,6 +139,8 @@ class EventProcessor
     }
 
     /**
+     * Decodes the stored JSON payload of an event.
+     *
      * @param string $payload
      * @return array
      * @throws InvalidPayloadException

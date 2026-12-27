@@ -17,8 +17,9 @@ use MageLion\AiSentinel\Helper\Config;
 
 /**
  * Minimal Fastly API client: only what blocking needs (active version, ACLs and their entries,
- * dictionaries and their items, generated VCL). Own code on purpose: it reads the credentials Fastly_Cdn uses (or its own override) but
- * does not depend on that module's classes, so this module installs anywhere.
+ * dictionaries and their items, generated VCL). Own code on purpose: it reads the credentials Fastly_Cdn
+ * uses (or its own override) but does not depend on that module's classes, so this module installs
+ * anywhere.
  *
  * ACL entries and dictionary items are "versionless": adding or removing one takes effect in seconds
  * and needs no new service version or activation. This client never creates or activates versions.
@@ -37,6 +38,8 @@ class FastlyClient
     }
 
     /**
+     * Tells whether the Fastly service id and API token are set.
+     *
      * @return bool Whether a service id and a token are available.
      */
     public function isConfigured(): bool
@@ -45,6 +48,8 @@ class FastlyClient
     }
 
     /**
+     * Returns the number of the active version of the service.
+     *
      * @return int Number of the active version of the service.
      * @throws FastlyException
      */
@@ -64,6 +69,8 @@ class FastlyClient
     }
 
     /**
+     * Finds the id of an ACL by name in a service version.
+     *
      * @param int $version
      * @param string $name
      * @return string|null ACL id, or null if the ACL does not exist in that version.
@@ -72,7 +79,10 @@ class FastlyClient
     public function findAclId(int $version, string $name): ?string
     {
         try {
-            $acl = $this->request('GET', $this->servicePath(sprintf('/version/%d/acl/%s', $version, rawurlencode($name))));
+            $acl = $this->request(
+                'GET',
+                $this->servicePath(sprintf('/version/%d/acl/%s', $version, rawurlencode($name)))
+            );
         } catch (FastlyException $exception) {
             if ($exception->getHttpStatus() === 404) {
                 return null;
@@ -83,16 +93,23 @@ class FastlyClient
     }
 
     /**
+     * Returns the full VCL Fastly generates for a service version.
+     *
      * @param int $version
      * @return string Full VCL Fastly compiles for that version (boilerplate, module VCL and snippets).
      * @throws FastlyException
      */
     public function getGeneratedVcl(int $version): string
     {
-        return (string)($this->request('GET', $this->servicePath(sprintf('/version/%d/generated_vcl', $version)))['content'] ?? '');
+        return (string)($this->request(
+            'GET',
+            $this->servicePath(sprintf('/version/%d/generated_vcl', $version))
+        )['content'] ?? '');
     }
 
     /**
+     * Returns every entry of an ACL, page by page.
+     *
      * @param string $aclId
      * @return array[] Every entry: id, ip, subnet, negated, comment.
      * @throws FastlyException
@@ -116,6 +133,8 @@ class FastlyClient
     }
 
     /**
+     * Adds an address or subnet to an ACL and returns the new entry id.
+     *
      * @param string $aclId
      * @param string $ip
      * @param int|null $subnet Prefix length, or null for a single address.
@@ -137,6 +156,8 @@ class FastlyClient
     }
 
     /**
+     * Deletes an entry from an ACL.
+     *
      * @param string $aclId
      * @param string $entryId
      * @return bool False if the entry did not exist anymore.
@@ -145,7 +166,10 @@ class FastlyClient
     public function deleteAclEntry(string $aclId, string $entryId): bool
     {
         try {
-            $this->request('DELETE', $this->servicePath(sprintf('/acl/%s/entry/%s', rawurlencode($aclId), rawurlencode($entryId))));
+            $this->request(
+                'DELETE',
+                $this->servicePath(sprintf('/acl/%s/entry/%s', rawurlencode($aclId), rawurlencode($entryId)))
+            );
         } catch (FastlyException $exception) {
             if ($exception->getHttpStatus() === 404) {
                 return false;
@@ -156,6 +180,8 @@ class FastlyClient
     }
 
     /**
+     * Finds the id of a dictionary by name in a service version.
+     *
      * @param int $version
      * @param string $name
      * @return string|null Dictionary id, or null if the dictionary does not exist in that version.
@@ -164,7 +190,10 @@ class FastlyClient
     public function findDictionaryId(int $version, string $name): ?string
     {
         try {
-            $dictionary = $this->request('GET', $this->servicePath(sprintf('/version/%d/dictionary/%s', $version, rawurlencode($name))));
+            $dictionary = $this->request(
+                'GET',
+                $this->servicePath(sprintf('/version/%d/dictionary/%s', $version, rawurlencode($name)))
+            );
         } catch (FastlyException $exception) {
             if ($exception->getHttpStatus() === 404) {
                 return null;
@@ -175,6 +204,8 @@ class FastlyClient
     }
 
     /**
+     * Returns every item of a dictionary, page by page.
+     *
      * @param string $dictionaryId
      * @return array[] Every item: item_key, item_value.
      * @throws FastlyException
@@ -198,8 +229,10 @@ class FastlyClient
     }
 
     /**
-     * Creates or replaces a dictionary item. Keys go in the JSON body (batch endpoint), never in the
-     * URL: they contain slashes and spaces (user agents, paths).
+     * Creates or replaces a dictionary item.
+     *
+     * Keys go in the JSON body (batch endpoint), never in the URL: they contain slashes and spaces (user
+     * agents, paths).
      *
      * @param string $dictionaryId
      * @param string $key
@@ -209,12 +242,19 @@ class FastlyClient
      */
     public function upsertDictionaryItem(string $dictionaryId, string $key, string $value): void
     {
-        $this->request('PATCH', $this->servicePath(sprintf('/dictionary/%s/items', rawurlencode($dictionaryId))), null, [
-            'items' => [['op' => 'upsert', 'item_key' => $key, 'item_value' => $value]],
-        ]);
+        $this->request(
+            'PATCH',
+            $this->servicePath(sprintf('/dictionary/%s/items', rawurlencode($dictionaryId))),
+            null,
+            [
+                'items' => [['op' => 'upsert', 'item_key' => $key, 'item_value' => $value]],
+            ]
+        );
     }
 
     /**
+     * Deletes an item from a dictionary by key.
+     *
      * @param string $dictionaryId
      * @param string $key
      * @return void
@@ -222,12 +262,19 @@ class FastlyClient
      */
     public function deleteDictionaryItem(string $dictionaryId, string $key): void
     {
-        $this->request('PATCH', $this->servicePath(sprintf('/dictionary/%s/items', rawurlencode($dictionaryId))), null, [
-            'items' => [['op' => 'delete', 'item_key' => $key]],
-        ]);
+        $this->request(
+            'PATCH',
+            $this->servicePath(sprintf('/dictionary/%s/items', rawurlencode($dictionaryId))),
+            null,
+            [
+                'items' => [['op' => 'delete', 'item_key' => $key]],
+            ]
+        );
     }
 
     /**
+     * Builds an API path under the configured service.
+     *
      * @param string $path
      * @return string
      * @throws FastlyException
@@ -242,6 +289,8 @@ class FastlyClient
     }
 
     /**
+     * Sends a request to the Fastly API and returns the decoded answer.
+     *
      * @param string $method
      * @param string $path Relative to the API base URL.
      * @param array|null $form Form fields for POST.
@@ -266,14 +315,17 @@ class FastlyClient
             $response = $client->request($method, $path, $options);
         } catch (RequestException $exception) {
             $status = $exception->hasResponse() ? $exception->getResponse()->getStatusCode() : 0;
-            throw (new FastlyException(__('Fastly API error (%1 %2): HTTP %3.', $method, strtok($path, '?'), $status ?: 'no answer')))
-                ->setHttpStatus($status);
+            throw (new FastlyException(
+                __('Fastly API error (%1 %2): HTTP %3.', $method, strtok($path, '?'), $status ?: 'no answer')
+            ))->setHttpStatus($status);
         } catch (GuzzleException $exception) {
             throw new FastlyException(__('The Fastly API could not be reached: %1', $exception->getMessage()));
         }
         $body = json_decode((string)$response->getBody(), true);
         if (!is_array($body)) {
-            throw new FastlyException(__('The Fastly API returned an answer that is not JSON (%1 %2).', $method, strtok($path, '?')));
+            throw new FastlyException(
+                __('The Fastly API returned an answer that is not JSON (%1 %2).', $method, strtok($path, '?'))
+            );
         }
         return $body;
     }

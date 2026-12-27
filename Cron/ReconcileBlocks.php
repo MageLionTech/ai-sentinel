@@ -15,7 +15,7 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Keeps the module's record of blocks in line with the entries it owns in the Fastly ACL.
+ * Keeps the module's record of blocks in line with the entries it owns in each block backend.
  */
 class ReconcileBlocks
 {
@@ -32,6 +32,8 @@ class ReconcileBlocks
     }
 
     /**
+     * Reconciles the stored blocks with the block backend and logs any mismatch.
+     *
      * @return void
      */
     public function execute(): void
@@ -42,12 +44,16 @@ class ReconcileBlocks
         try {
             $summary = $this->blockManager->reconcile();
         } catch (Throwable $exception) {
-            $this->logger->error('Block reconciliation failed: ' . $exception->getMessage(), ['exception' => $exception]);
+            $this->logger->error(
+                'Block reconciliation failed: ' . $exception->getMessage(),
+                ['exception' => $exception]
+            );
             return;
         }
         if ($summary['closed'] + $summary['removed'] + $summary['unknown'] > 0) {
             $this->logger->warning(sprintf(
-                'Block reconciliation: %d entries checked, %d blocks closed (entry removed in Fastly), %d leftover entries removed, %d unknown entries left untouched.',
+                'Block reconciliation: %d entries checked, %d blocks closed (entry removed in the backend),'
+                . ' %d leftover entries removed, %d unknown entries left untouched.',
                 $summary['checked'],
                 $summary['closed'],
                 $summary['removed'],

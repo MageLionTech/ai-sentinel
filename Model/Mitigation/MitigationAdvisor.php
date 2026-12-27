@@ -58,6 +58,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Returns the mitigation kind and platform steps for each subject of the alert.
+     *
      * @param array $alert Alert row (analysed by the rules).
      * @param array[] $subjects Subject rows.
      * @return array{platform: string, items: array[]} Items: {subject, type, type_label, source, note,
@@ -89,6 +91,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Builds the guide item of one subject from its target and AI verdict.
+     *
      * @param Target $target
      * @param array|null $ai AI verdict of the subject, if the kind comes from it.
      * @param MitigationPlaybookInterface $playbook
@@ -111,6 +115,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Returns the playbook of the configured platform, if the guide applies.
+     *
      * @param array $alert
      * @return MitigationPlaybookInterface|null Null when the guide is disabled or does not apply yet.
      */
@@ -123,6 +129,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Renders the playbook steps for the target when its kind is actionable.
+     *
      * @param MitigationPlaybookInterface $playbook
      * @param Target $target
      * @return array|null Null for kinds without steps (monitor, none).
@@ -145,8 +153,7 @@ class MitigationAdvisor
     private function ruleType(array $subject, array $findings): string
     {
         $level = $subject['severity'] === null ? Severity::INFO : (int)$subject['severity'];
-        if (
-            $subject['type'] === SubjectInterface::TYPE_IP
+        if ($subject['type'] === SubjectInterface::TYPE_IP
             && $level >= $this->config->getMitigationBlockMinSeverity()
             && $this->hasHardEvidence((string)$subject['value'], $findings)
         ) {
@@ -156,6 +163,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Tells whether a path rule found hard evidence attributed to the IP.
+     *
      * @param string $ip
      * @param array $findings
      * @return bool
@@ -171,6 +180,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Builds the mitigation target of a subject from validated data only.
+     *
      * @param string $type
      * @param array $subject
      * @param array $alert
@@ -209,6 +220,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Returns the CIDR to block for an IP: the single address or its IPv6 /64.
+     *
      * @param string $ip Canonical IP.
      * @param bool $ipv6Network Block the whole /64 (only meaningful for IPv6).
      * @return string
@@ -226,6 +239,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Returns the user agent of the subject, from itself or from the evidence profiles.
+     *
      * @param array $subject
      * @param Evidence $evidence
      * @return string|null "" means the client sent no user agent.
@@ -244,6 +259,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Builds a regular expression matching exactly the user agent.
+     *
      * @param string|null $userAgent
      * @return string|null Literal as a regular expression, only for safe values.
      */
@@ -256,6 +273,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Collects the paths flagged by the path rules for the IP.
+     *
      * @param string|null $ip
      * @param array $findings Stored rule findings.
      * @return string[] Paths the rules flagged for this IP (or for the whole alert).
@@ -274,6 +293,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Tells whether a finding is a path finding applicable to the IP.
+     *
      * @param array $finding
      * @param string|null $ip
      * @return bool A path finding for this IP, or not attributed to any IP.
@@ -285,6 +306,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Builds a regular expression matching any of the safe paths.
+     *
      * @param string[] $paths
      * @return string|null Alternation of the safe paths, or null if none is safe.
      */
@@ -295,16 +318,23 @@ class MitigationAdvisor
     }
 
     /**
+     * Returns the IP of the alert when it is the only IP subject.
+     *
      * @param array[] $subjects
      * @return string|null
      */
     private function onlyIp(array $subjects): ?string
     {
-        $ips = array_filter($subjects, static fn(array $subject): bool => $subject['type'] === SubjectInterface::TYPE_IP);
+        $ips = array_filter(
+            $subjects,
+            static fn(array $subject): bool => $subject['type'] === SubjectInterface::TYPE_IP
+        );
         return count($ips) === 1 ? (string)reset($ips)['value'] : null;
     }
 
     /**
+     * Returns the mitigation verdicts of the latest valid AI analysis.
+     *
      * @param int $alertId
      * @return array[] Latest valid official AI verdict by subject id (with a validated "mitigation").
      */
@@ -323,6 +353,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Returns the result of the latest valid official AI analysis of the alert.
+     *
      * @param int $alertId
      * @return array Decoded result of the latest valid official AI analysis ([] if none or AI off).
      */
@@ -336,6 +368,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Tells whether a stored AI verdict carries a valid mitigation kind.
+     *
      * @param mixed $verdict Stored (validated) verdict of one subject.
      * @return bool Whether it carries a mitigation kind (analyses made before prompt v2 do not).
      */
@@ -345,6 +379,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Extracts the evidence from the alert context with its source's extractor.
+     *
      * @param array $alert
      * @return Evidence
      */
@@ -355,6 +391,8 @@ class MitigationAdvisor
     }
 
     /**
+     * Decodes a stored JSON value, returning an empty array on any failure.
+     *
      * @param string|null $json
      * @return array
      */

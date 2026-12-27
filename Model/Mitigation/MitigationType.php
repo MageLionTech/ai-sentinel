@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Model\Mitigation;
 
+// phpcs:disable Magento2.Functions.StaticFunction -- pure helpers of a value object, never intercepted
 /**
  * Kinds of mitigation the guide can explain. The AI (or the rules, without AI) picks one per
  * subject; the platform playbook turns it into concrete steps.
@@ -37,6 +38,8 @@ class MitigationType
     public const ACTIONABLE = [self::BLOCK_IP, self::BLOCK_USER_AGENT, self::BLOCK_PATH, self::RATE_LIMIT];
 
     /**
+     * Returns the translated label of a mitigation kind.
+     *
      * @param string $type
      * @return string Translated label.
      */

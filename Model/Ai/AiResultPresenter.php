@@ -27,6 +27,8 @@ class AiResultPresenter
     }
 
     /**
+     * Adds the decoded summary, labels and per-subject verdicts to an analysis row.
+     *
      * @param array $analysis Attempt row.
      * @param array[] $subjects Subject rows of the alert.
      * @return array The row plus "summary", "verdict_label", "kind_label" and "subjects" (one per
@@ -45,6 +47,8 @@ class AiResultPresenter
     }
 
     /**
+     * Pairs each answered subject verdict with its subject row.
+     *
      * @param array $result Decoded result.
      * @param array[] $subjects Subject rows of the alert.
      * @return array[]
@@ -68,6 +72,8 @@ class AiResultPresenter
     }
 
     /**
+     * Translates a recommended action code into a label.
+     *
      * @param string $action
      * @return string Translated recommended action.
      */
@@ -83,6 +89,8 @@ class AiResultPresenter
     }
 
     /**
+     * Groups the subject verdicts of several analyses into one row per subject.
+     *
      * @param array[] $presented Presented analyses.
      * @return array[] One row per subject: "subject" and "cells" keyed by analysis_id (verdict data).
      */
@@ -100,6 +108,8 @@ class AiResultPresenter
     }
 
     /**
+     * Decodes a stored JSON result, returning an empty array when it is missing or invalid.
+     *
      * @param string|null $json
      * @return array
      */

@@ -101,6 +101,8 @@ PROMPT;
     }
 
     /**
+     * Builds the system and user prompts for an alert, with subjects replaced by references.
+     *
      * @param array $alert Alert row (already analysed by the rules).
      * @param array[] $subjects Subject rows.
      * @param array $findings Rule findings as stored in the alert analysis.
@@ -149,6 +151,8 @@ PROMPT;
     }
 
     /**
+     * Returns the JSON schema the LLM answer must follow.
+     *
      * @return array JSON schema of the answer (strict-mode compatible: every property required, no extras).
      */
     public function getSchema(): array
@@ -191,6 +195,8 @@ PROMPT;
     }
 
     /**
+     * Returns the label of the configured mitigation platform, or "unknown".
+     *
      * @return string
      */
     private function getPlatformLabel(): string
@@ -200,6 +206,8 @@ PROMPT;
     }
 
     /**
+     * Describes the alert header for the prompt, with addresses masked and texts cut.
+     *
      * @param array $alert
      * @param IpMasker $masker
      * @return array
@@ -219,6 +227,8 @@ PROMPT;
     }
 
     /**
+     * Describes the valid rule findings for the prompt.
+     *
      * @param array $findings
      * @param string[] $ipReferences IP => reference.
      * @param IpMasker $masker
@@ -236,6 +246,8 @@ PROMPT;
     }
 
     /**
+     * Describes one rule finding, linking it to the subject reference of its IP.
+     *
      * @param array $finding
      * @param string[] $ipReferences IP => reference.
      * @param IpMasker $masker
@@ -255,6 +267,8 @@ PROMPT;
     }
 
     /**
+     * Describes the subjects for the prompt, identified by their references.
+     *
      * @param array[] $subjects
      * @param int[] $references Reference => subject id.
      * @param IpMasker $masker
@@ -280,6 +294,8 @@ PROMPT;
     }
 
     /**
+     * Describes the traffic evidence of the alert (top requests, profiles and raw context).
+     *
      * @param array $alert
      * @param string[] $ipReferences IP => reference.
      * @param IpMasker $masker
@@ -309,7 +325,9 @@ PROMPT;
                     'requests' => $profile['requests'],
                     'pct_404' => $profile['pct_404'],
                     'pct_origin' => $profile['pct_origin'],
-                    'user_agent' => $profile['user_agent'] === null ? null : $masker->maskText($this->cut($profile['user_agent'])),
+                    'user_agent' => $profile['user_agent'] === null
+                        ? null
+                        : $masker->maskText($this->cut($profile['user_agent'])),
                 ],
                 $evidence->getProfiles()
             ),
@@ -323,6 +341,8 @@ PROMPT;
     }
 
     /**
+     * Returns the first scalar examples of a finding, masked and cut.
+     *
      * @param mixed $examples
      * @param IpMasker $masker
      * @return string[]
@@ -336,6 +356,8 @@ PROMPT;
     }
 
     /**
+     * Decodes the JSON context of the alert, returning an empty array when invalid.
+     *
      * @param string|null $contextJson
      * @return array
      */
@@ -353,6 +375,8 @@ PROMPT;
     }
 
     /**
+     * Truncates a value to the maximum string length sent to the AI.
+     *
      * @param string|null $value
      * @return string
      */

@@ -4,7 +4,6 @@ Copyright (c) 2026-present Rubén García Rodela
 Licensed under the Open Software License version 3.0
 SPDX-License-Identifier: OSL-3.0
 -->
-
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
     <system>
@@ -94,6 +93,76 @@ SPDX-License-Identifier: OSL-3.0
                    showInDefault="1" showInWebsite="0" showInStore="0">
                 <label>Source: Generic JSON (Elastic, Grafana, Datadog...)</label>
                 <comment><![CDATA[For any tool whose webhook body can be templated. Webhook URL: <code>https://&lt;store domain&gt;/aisentinel/webhook/receive/source/generic</code> (POST, application/json). The body must follow the documented schema (same fields as the New Relic template: issue_id, state, priority, title, condition, client_ip, user_agent, opened_at, updated_at, ip_profile, ip_top_urls): see the module documentation.]]></comment>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enabled</label>
+                    <comment>When disabled, this source's webhook answers 403.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="auth_header" translate="label comment" type="text" sortOrder="20"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Authentication Header</label>
+                    <comment>Name of the HTTP header that carries the shared secret. Configure the same header in the source's webhook destination. If the value starts with "Bearer ", that prefix is ignored.</comment>
+                    <validate>required-entry</validate>
+                </field>
+                <field id="auth_secret" translate="label comment" type="obscure" sortOrder="30"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Shared Secret</label>
+                    <comment>Stored encrypted. Use a long random value (32+ characters). While it is empty, every request is rejected with 403.</comment>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                </field>
+                <field id="allowed_ips" translate="label comment" type="textarea" sortOrder="40"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Allowed Sender IPs</label>
+                    <comment>Optional extra restriction: IPs or CIDR ranges (IPv4/IPv6), one per line or comma separated. Empty accepts any sender that knows the secret.</comment>
+                    <backend_model>MageLion\AiSentinel\Model\Config\Backend\CidrList</backend_model>
+                </field>
+                <field id="max_payload_kb" translate="label comment" type="text" sortOrder="50"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Max Payload Size (KB)</label>
+                    <comment>Larger bodies are answered with 413 and not stored.</comment>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                </field>
+            </group>
+            <group id="source_grafana" translate="label comment" type="text" sortOrder="26"
+                   showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Source: Grafana</label>
+                <comment><![CDATA[Grafana Alerting contact point of type Webhook, with its default body (no payload template). Webhook URL: <code>https://&lt;store domain&gt;/aisentinel/webhook/receive/source/grafana</code> (POST). Keep resolved notifications enabled. The IPs, user agents and URLs are read from the alert labels (client_ip, user_agent, uri, status, priority...): see the module documentation.]]></comment>
+                <field id="enabled" translate="label comment" type="select" sortOrder="10"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enabled</label>
+                    <comment>When disabled, this source's webhook answers 403.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="auth_header" translate="label comment" type="text" sortOrder="20"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Authentication Header</label>
+                    <comment>Name of the HTTP header that carries the shared secret. Configure the same header in the source's webhook destination. If the value starts with "Bearer ", that prefix is ignored.</comment>
+                    <validate>required-entry</validate>
+                </field>
+                <field id="auth_secret" translate="label comment" type="obscure" sortOrder="30"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Shared Secret</label>
+                    <comment>Stored encrypted. Use a long random value (32+ characters). While it is empty, every request is rejected with 403.</comment>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                </field>
+                <field id="allowed_ips" translate="label comment" type="textarea" sortOrder="40"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Allowed Sender IPs</label>
+                    <comment>Optional extra restriction: IPs or CIDR ranges (IPv4/IPv6), one per line or comma separated. Empty accepts any sender that knows the secret.</comment>
+                    <backend_model>MageLion\AiSentinel\Model\Config\Backend\CidrList</backend_model>
+                </field>
+                <field id="max_payload_kb" translate="label comment" type="text" sortOrder="50"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Max Payload Size (KB)</label>
+                    <comment>Larger bodies are answered with 413 and not stored.</comment>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                </field>
+            </group>
+            <group id="source_kibana" translate="label comment" type="text" sortOrder="27"
+                   showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Source: Kibana</label>
+                <comment><![CDATA[Kibana Webhook connector, used by a rule action that runs for each alert (and another one on Recovered). Webhook URL: <code>https://&lt;store domain&gt;/aisentinel/webhook/receive/source/kibana</code> (POST). The body must be the documented template (rule, alert, date and context variables): see the module documentation.]]></comment>
                 <field id="enabled" translate="label comment" type="select" sortOrder="10"
                        showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Enabled</label>
@@ -500,12 +569,21 @@ SPDX-License-Identifier: OSL-3.0
             </group>
             <group id="fastly_block" translate="label comment" type="text" sortOrder="58"
                    showInDefault="1" showInWebsite="0" showInStore="0">
-                <label>Blocking In Fastly (One Click)</label>
-                <comment>Adds a "Block in Fastly" button to the alerts: the address goes to the blocklist Edge ACL (see Mitigation Guide) with a time limit, and is removed when it expires or from the "Edge Blocks" page. Before every block the module checks that the ACL exists and that the active VCL uses it; otherwise the button is not offered. The module only touches ACL entries it created itself. Test it on staging first (bin/magento magelion:aisentinel:fastly:check, then block 192.0.2.10).</comment>
+                <label>Blocking (One Click)</label>
+                <comment>Adds a "Block" button to the alerts: the address (or, in Fastly, a user agent, fingerprint or path) goes to the block list of the selected backend with a time limit, and is removed when it expires or from the "Edge Blocks" page. Before every block the module checks the backend (bin/magento magelion:aisentinel:block:check); otherwise the button is not offered. The module only touches entries it created itself. Test it on staging first (then block 192.0.2.10). Other modules can add backends (BlockBackendInterface).</comment>
                 <field id="enabled" translate="label" type="select" sortOrder="10"
                        showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Enabled</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="backend" translate="label comment" type="select" sortOrder="15"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Block Backend</label>
+                    <comment>Where blocks are applied. Fastly: Edge ACL and Edge Dictionary (addresses and rules). nginx: a geo file the web server includes (addresses; configure "Blocking In nginx"). Cloudflare: an account IP list used by a custom WAF rule (addresses; configure "Blocking In Cloudflare"). Blocks written by a previous backend are still expired and revoked through it.</comment>
+                    <source_model>MageLion\AiSentinel\Model\Config\Source\BlockBackend</source_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
                 </field>
                 <field id="credentials_source" translate="label comment" type="select" sortOrder="20"
                        showInDefault="1" showInWebsite="0" showInStore="0">
@@ -514,6 +592,7 @@ SPDX-License-Identifier: OSL-3.0
                     <source_model>MageLion\AiSentinel\Model\Config\Source\FastlyCredentials</source_model>
                     <depends>
                         <field id="enabled">1</field>
+                        <field id="backend">fastly</field>
                     </depends>
                 </field>
                 <field id="service_id" translate="label" type="text" sortOrder="30"
@@ -522,6 +601,7 @@ SPDX-License-Identifier: OSL-3.0
                     <validate>required-entry</validate>
                     <depends>
                         <field id="enabled">1</field>
+                        <field id="backend">fastly</field>
                         <field id="credentials_source">own</field>
                     </depends>
                 </field>
@@ -532,6 +612,7 @@ SPDX-License-Identifier: OSL-3.0
                     <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
                     <depends>
                         <field id="enabled">1</field>
+                        <field id="backend">fastly</field>
                         <field id="credentials_source">own</field>
                     </depends>
                 </field>
@@ -578,7 +659,56 @@ SPDX-License-Identifier: OSL-3.0
                     <backend_model>MageLion\AiSentinel\Model\Config\Backend\HttpsUrl</backend_model>
                     <depends>
                         <field id="enabled">1</field>
+                        <field id="backend">fastly</field>
                     </depends>
+                </field>
+            </group>
+            <group id="block_nginx" translate="label comment" type="text" sortOrder="58"
+                   showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Blocking In nginx</label>
+                <comment><![CDATA[Used when the block backend is nginx. The module writes one "&lt;cidr&gt; 1; # aisentinel:&lt;id&gt;" line per block to this file. nginx must include it in a geo block and return 403 (geo $remote_addr $aisentinel_blocked { default 0; include /path/nginx-blocklist*.conf; } and if ($aisentinel_blocked) { return 403; }), with real_ip configured behind a proxy, and something must reload nginx when the file changes and then touch "&lt;file&gt;.applied" (see the module docs). Requests answered by a cache in front of nginx (Varnish, CDN) are not blocked.]]></comment>
+                <field id="file" translate="label comment" type="text" sortOrder="10"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Blocklist File</label>
+                    <comment>Absolute, or relative to the Magento root. Must end in ".conf". The PHP user writes it; nginx reads it.</comment>
+                    <validate>required-entry</validate>
+                </field>
+                <field id="reload_max_delay" translate="label comment" type="text" sortOrder="20"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Maximum Reload Delay (Seconds)</label>
+                    <comment>The check fails if nginx did not apply (".applied" file) a change older than this.</comment>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                </field>
+            </group>
+            <group id="block_cloudflare" translate="label comment" type="text" sortOrder="58"
+                   showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Blocking In Cloudflare</label>
+                <comment><![CDATA[Used when the block backend is Cloudflare. Create an account IP list (Manage Account &gt; Configurations &gt; Lists) and a custom WAF rule in the zone with the expression "ip.src in $&lt;list name&gt;" and the action Block. The API token needs "Account Filter Lists: Edit" and "Zone WAF: Read".]]></comment>
+                <field id="account_id" translate="label" type="text" sortOrder="10"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Account ID</label>
+                </field>
+                <field id="zone_id" translate="label" type="text" sortOrder="20"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Zone ID</label>
+                </field>
+                <field id="api_token" translate="label comment" type="obscure" sortOrder="30"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>API Token</label>
+                    <comment>Stored encrypted.</comment>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                </field>
+                <field id="list_name" translate="label" type="text" sortOrder="40"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>IP List Name</label>
+                    <validate>required-entry</validate>
+                </field>
+                <field id="api_base_url" translate="label comment" type="text" sortOrder="50"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Cloudflare API URL</label>
+                    <comment>Leave the default. Only changed to point to a test double.</comment>
+                    <validate>required-entry validate-url</validate>
+                    <backend_model>MageLion\AiSentinel\Model\Config\Backend\HttpsUrl</backend_model>
                 </field>
             </group>
             <group id="autoblock" translate="label comment" type="text" sortOrder="59"
@@ -720,6 +850,217 @@ SPDX-License-Identifier: OSL-3.0
                     <label>NerdGraph URL Override</label>
                     <comment>Leave empty. Only for a test double.</comment>
                     <backend_model>MageLion\AiSentinel\Model\Config\Backend\HttpsUrl</backend_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+            </group>
+            <group id="loki_verify" translate="label comment" type="text" sortOrder="59"
+                   showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Automatic Blocking: Verification In Loki</label>
+                <comment>Before blocking an IP automatically (alerts of the chosen sources), counts its requests in Grafana Loki with a LogQL query. Protects against a forged webhook if its secret leaked. If Loki cannot be queried or shows too few requests, the automatic block is left to a human.</comment>
+                <field id="enabled" translate="label" type="select" sortOrder="10"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enabled</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="sources" translate="label comment" type="multiselect" sortOrder="20"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Sources Verified</label>
+                    <comment>Alerts of these sources are checked in Loki.</comment>
+                    <source_model>MageLion\AiSentinel\Model\Verifier\Config\SourceOptions</source_model>
+                    <can_be_empty>1</can_be_empty>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="url" translate="label comment" type="text" sortOrder="30"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Loki URL</label>
+                    <comment>Base URL, e.g. http://loki:3100 (without /loki/api/v1). No credentials in the URL. Redirects are not followed.</comment>
+                    <backend_model>MageLion\AiSentinel\Model\Verifier\Config\LogBackendUrl</backend_model>
+                    <validate>required-entry</validate>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="tenant" translate="label comment" type="text" sortOrder="40"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Tenant (X-Scope-OrgID)</label>
+                    <comment>Only for a multi-tenant Loki. Leave empty otherwise.</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="auth_type" translate="label" type="select" sortOrder="50"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Authentication</label>
+                    <source_model>MageLion\AiSentinel\Model\Verifier\Loki\AuthType</source_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="username" translate="label" type="text" sortOrder="60"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>User</label>
+                    <depends>
+                        <field id="enabled">1</field>
+                        <field id="auth_type">basic</field>
+                    </depends>
+                </field>
+                <field id="password" translate="label comment" type="obscure" sortOrder="70"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Password</label>
+                    <comment>Stored encrypted.</comment>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                        <field id="auth_type">basic</field>
+                    </depends>
+                </field>
+                <field id="token" translate="label comment" type="obscure" sortOrder="80"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Bearer Token</label>
+                    <comment>A read-only token (e.g. a Grafana Cloud access policy token with logs:read). Stored encrypted.</comment>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                        <field id="auth_type">bearer</field>
+                    </depends>
+                </field>
+                <field id="query" translate="label comment" type="textarea" sortOrder="90"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>LogQL Query</label>
+                    <comment><![CDATA[Instant metric query that returns the number of requests; {ip} is replaced by the validated address (put it inside double quotes). Default: <code>sum(count_over_time({job="nginx"} | json client_ip | client_ip="{ip}" [15m]))</code>]]></comment>
+                    <validate>required-entry</validate>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="min_requests" translate="label comment" type="text" sortOrder="100"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Minimum Requests Confirmed</label>
+                    <comment>Fewer requests than this in Loki means the alert is not confirmed.</comment>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+            </group>
+            <group id="elasticsearch_verify" translate="label comment" type="text" sortOrder="59"
+                   showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Automatic Blocking: Verification In Elasticsearch / OpenSearch</label>
+                <comment>Before blocking an IP automatically (alerts of the chosen sources), counts its log documents of the last minutes in Elasticsearch (7, 8, 9) or OpenSearch. Protects against a forged webhook if its secret leaked. If the cluster cannot be queried or shows too few requests, the automatic block is left to a human.</comment>
+                <field id="enabled" translate="label" type="select" sortOrder="10"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enabled</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="sources" translate="label comment" type="multiselect" sortOrder="20"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Sources Verified</label>
+                    <comment>Alerts of these sources are checked in Elasticsearch / OpenSearch.</comment>
+                    <source_model>MageLion\AiSentinel\Model\Verifier\Config\SourceOptions</source_model>
+                    <can_be_empty>1</can_be_empty>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="url" translate="label comment" type="text" sortOrder="30"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Cluster URL</label>
+                    <comment>Base URL, e.g. https://es:9200. No credentials in the URL. Redirects are not followed.</comment>
+                    <backend_model>MageLion\AiSentinel\Model\Verifier\Config\LogBackendUrl</backend_model>
+                    <validate>required-entry</validate>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="index" translate="label comment" type="text" sortOrder="40"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Index Pattern</label>
+                    <comment>Index, data stream, alias or pattern of the access logs, e.g. logs-* (comma lists and wildcards allowed).</comment>
+                    <validate>required-entry</validate>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="auth_type" translate="label" type="select" sortOrder="50"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Authentication</label>
+                    <source_model>MageLion\AiSentinel\Model\Verifier\Elasticsearch\AuthType</source_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="api_key" translate="label comment" type="obscure" sortOrder="60"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>API Key</label>
+                    <comment>The encoded API key (sent as "Authorization: ApiKey ..."), with read privilege on the index pattern only. Stored encrypted.</comment>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                        <field id="auth_type">api_key</field>
+                    </depends>
+                </field>
+                <field id="username" translate="label" type="text" sortOrder="70"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>User</label>
+                    <depends>
+                        <field id="enabled">1</field>
+                        <field id="auth_type">basic</field>
+                    </depends>
+                </field>
+                <field id="password" translate="label comment" type="obscure" sortOrder="80"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Password</label>
+                    <comment>Stored encrypted.</comment>
+                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                        <field id="auth_type">basic</field>
+                    </depends>
+                </field>
+                <field id="verify_tls" translate="label comment" type="select" sortOrder="90"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Verify TLS Certificate</label>
+                    <comment>Disable only for a cluster with a self-signed certificate on a trusted network.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="ip_field" translate="label comment" type="text" sortOrder="100"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Client IP Field</label>
+                    <comment>Field with the client address, of type ip or keyword (not text), e.g. client.ip or source.ip.</comment>
+                    <validate>required-entry</validate>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="timestamp_field" translate="label" type="text" sortOrder="110"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Timestamp Field</label>
+                    <validate>required-entry</validate>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="window_minutes" translate="label comment" type="text" sortOrder="120"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Window (Minutes)</label>
+                    <comment>Requests of the last minutes that are counted (1 to 1440).</comment>
+                    <validate>required-entry validate-digits validate-digits-range digits-range-1-1440</validate>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="min_requests" translate="label comment" type="text" sortOrder="130"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Minimum Requests Confirmed</label>
+                    <comment>Fewer requests than this in Elasticsearch / OpenSearch means the alert is not confirmed.</comment>
+                    <validate>required-entry validate-digits validate-greater-than-zero</validate>
                     <depends>
                         <field id="enabled">1</field>
                     </depends>

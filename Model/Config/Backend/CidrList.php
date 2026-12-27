@@ -50,6 +50,8 @@ class CidrList extends Value
     }
 
     /**
+     * Validates every IP/CIDR entry and saves the list normalized, one per line.
+     *
      * @return $this
      * @throws LocalizedException
      */

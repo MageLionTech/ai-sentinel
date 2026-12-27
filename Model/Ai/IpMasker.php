@@ -33,6 +33,8 @@ class IpMasker
     }
 
     /**
+     * Masks one IP according to the configured disclosure mode.
+     *
      * @param string $ip Canonical IP.
      * @return string
      */
@@ -48,6 +50,8 @@ class IpMasker
     }
 
     /**
+     * Masks the IPs found in a value, recursing into arrays.
+     *
      * @param mixed $data Scalar or nested array.
      * @return mixed The same structure with every IP in its strings (and keys) masked.
      */
@@ -67,6 +71,8 @@ class IpMasker
     }
 
     /**
+     * Replaces every valid IPv4 and IPv6 address in a text with its masked form.
+     *
      * @param string $text
      * @return string
      */
@@ -92,6 +98,8 @@ class IpMasker
     }
 
     /**
+     * Returns the /24 (IPv4) or /48 (IPv6) prefix of an IP.
+     *
      * @param string $ip
      * @return string|null "203.0.113.0/24" or "2001:db8:1::/48".
      */

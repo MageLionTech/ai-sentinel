@@ -48,6 +48,8 @@ class ConditionLevels extends Value
     }
 
     /**
+     * Rejects the value when any condition level line is invalid.
+     *
      * @return $this
      * @throws LocalizedException
      */

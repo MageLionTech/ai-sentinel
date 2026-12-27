@@ -37,6 +37,8 @@ class AiAnalysisStorage
     }
 
     /**
+     * Inserts an AI analysis attempt and returns its id.
+     *
      * @param array $data
      * @return int
      */
@@ -49,6 +51,8 @@ class AiAnalysisStorage
     }
 
     /**
+     * Returns the most recent AI analysis attempt of an alert matching the filters.
+     *
      * @param int $alertId
      * @param bool|null $comparison Null for any attempt, false for official ones, true for comparisons.
      * @param string|null $status Only attempts with this status.
@@ -72,6 +76,8 @@ class AiAnalysisStorage
     }
 
     /**
+     * Returns the most recent AI analysis attempts of an alert.
+     *
      * @param int $alertId
      * @param int $limit
      * @return array[] Most recent first.
@@ -89,6 +95,8 @@ class AiAnalysisStorage
     }
 
     /**
+     * Returns the provider calls and tokens used in the last seconds.
+     *
      * @param int $seconds
      * @return array{calls: int, tokens: int} Provider calls and tokens used in the last $seconds.
      */
@@ -108,6 +116,8 @@ class AiAnalysisStorage
     }
 
     /**
+     * Returns the database connection.
+     *
      * @return AdapterInterface
      */
     private function getConnection(): AdapterInterface
@@ -116,6 +126,8 @@ class AiAnalysisStorage
     }
 
     /**
+     * Returns the name of the AI analysis table.
+     *
      * @return string
      */
     private function getTable(): string

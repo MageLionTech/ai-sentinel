@@ -35,6 +35,8 @@ class RequestAuthenticator
     }
 
     /**
+     * Checks the shared secret of the delivery and the allowed sender IPs of the source.
+     *
      * @param string $sourceCode A registered source code.
      * @param Http $request
      * @param string|null $remoteIp

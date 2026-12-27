@@ -46,6 +46,8 @@ class EventIngestor
     }
 
     /**
+     * Validates a raw payload, stores it as an event and queues it for processing.
+     *
      * @param InboundSourceInterface $source
      * @param string $body Raw request body.
      * @param string|null $remoteIp
@@ -97,8 +99,9 @@ class EventIngestor
     }
 
     /**
-     * A failed publish is not an error for the sender: the event is already stored and the rescue
-     * cron will process it.
+     * A failed publish is not an error for the sender.
+     *
+     * The event is already stored and the rescue cron will process it.
      *
      * @param int $eventId
      * @return void

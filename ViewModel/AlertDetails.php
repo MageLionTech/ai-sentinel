@@ -13,7 +13,8 @@ use MageLion\AiSentinel\Model\Ai\AiResultPresenter;
 use MageLion\AiSentinel\Model\Analysis\AlertPresenter;
 use MageLion\AiSentinel\Model\Config\Source\AiVerdict;
 use MageLion\AiSentinel\Helper\Config;
-use MageLion\AiSentinel\Model\Fastly\Preflight;
+use MageLion\AiSentinel\Api\BlockBackendInterface;
+use MageLion\AiSentinel\Model\Mitigation\Backend\BlockBackendPool;
 use MageLion\AiSentinel\Api\Data\SubjectInterface;
 use MageLion\AiSentinel\Model\Mitigation\BlockRule;
 use MageLion\AiSentinel\Model\Mitigation\BlockSafeguards;
@@ -57,7 +58,7 @@ class AlertDetails implements ArgumentInterface
      * @param AiResultPresenter $aiResultPresenter
      * @param MitigationAdvisor $mitigationAdvisor
      * @param Config $config
-     * @param Preflight $preflight
+     * @param BlockBackendPool $blockBackendPool
      * @param MitigationStorage $mitigationStorage
      * @param BlockSafeguards $blockSafeguards
      * @param AuthorizationInterface $authorization
@@ -72,7 +73,7 @@ class AlertDetails implements ArgumentInterface
         private readonly AiResultPresenter $aiResultPresenter,
         private readonly MitigationAdvisor $mitigationAdvisor,
         private readonly Config $config,
-        private readonly Preflight $preflight,
+        private readonly BlockBackendPool $blockBackendPool,
         private readonly MitigationStorage $mitigationStorage,
         private readonly BlockSafeguards $blockSafeguards,
         private readonly AuthorizationInterface $authorization,
@@ -81,6 +82,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the alert requested by the "id" parameter, loaded once.
+     *
      * @return array|null
      */
     public function getAlert(): ?array
@@ -92,15 +95,21 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the subjects of the alert, most severe first.
+     *
      * @return array[]
      */
     public function getSubjects(): array
     {
         $alert = $this->getAlert();
-        return $alert ? $this->presenter->decorateSubjects($this->alertStorage->getSubjects((int)$alert['alert_id'])) : [];
+        return $alert
+            ? $this->presenter->decorateSubjects($this->alertStorage->getSubjects((int)$alert['alert_id']))
+            : [];
     }
 
     /**
+     * Returns the last AI analysis attempts of the alert, ready for display.
+     *
      * @return array[] Last AI analysis attempts (official and comparison runs), most recent first,
      *     presented by AiResultPresenter.
      */
@@ -118,6 +127,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the mitigation guide of the alert.
+     *
      * @return array{platform: string, items: array[]} Mitigation guide of the alert.
      */
     public function getMitigation(): array
@@ -129,23 +140,26 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
-     * One-click Fastly block panel for a mitigation item. Never calls Fastly: it uses the cached
-     * preflight result ("Check Fastly" refreshes it); the block itself always re-checks.
+     * One-click block panel for a mitigation item, in the configured block backend. Never calls the
+     * backend: it uses the cached check result ("Check now" refreshes it); the block itself always
+     * re-checks.
      *
      * @param array $item Mitigation item (with "ip" and "cidr" for IP subjects).
-     * @return array|null Null when one-click blocking does not apply (not an IP, not Fastly, disabled).
+     * @return array|null Null when one-click blocking does not apply (not an IP, disabled, no backend).
      */
     public function getBlockPanel(array $item): ?array
     {
-        if (empty($item['cidr']) || $this->config->getMitigationPlatform() !== 'fastly' || !$this->config->isFastlyBlockEnabled()) {
+        $backend = $this->getBlockBackend();
+        if (empty($item['cidr']) || $backend === null) {
             return null;
         }
         $alertId = (int)($this->getAlert()['alert_id'] ?? 0);
-        $preflight = $this->preflight->getCached();
+        $preflight = $backend->getCachedCheck();
         return [
+            'backend' => $backend->getLabel(),
             'cidr' => $item['cidr'],
             'alert_id' => $alertId,
-            'active' => $this->mitigationStorage->findActive(MitigationStorage::TARGET_FASTLY_ACL, $item['cidr']),
+            'active' => $this->mitigationStorage->findActive($backend->getIpTarget(), $item['cidr']),
             'allowed' => $this->authorization->isAllowed('MageLion_AiSentinel::block'),
             'preflight' => $preflight,
             'ready' => (bool)($preflight['ok'] ?? false),
@@ -162,7 +176,8 @@ class AlertDetails implements ArgumentInterface
 
     /**
      * One-click rule blocks (bot name, exact user agent, TLS fingerprint, path) for a mitigation item,
-     * written to the Fastly rules dictionary. Never calls Fastly (cached preflight).
+     * written to the backend's rules list (only backends that support rules, e.g. the Fastly rules
+     * dictionary). Never calls the backend (cached check).
      *
      * @param array $item Mitigation item.
      * @return array|null Null when rule blocking does not apply; otherwise {ready, allowed, preflight,
@@ -170,12 +185,14 @@ class AlertDetails implements ArgumentInterface
      */
     public function getRulePanel(array $item): ?array
     {
-        if ($this->config->getMitigationPlatform() !== 'fastly' || !$this->config->isFastlyBlockEnabled()) {
+        $backend = $this->getBlockBackend();
+        $ruleTarget = $backend?->getRuleTarget();
+        if ($ruleTarget === null) {
             return null;
         }
         $candidates = [];
         foreach ($this->collectRuleValues($item) as [$kind, $value]) {
-            $candidate = $this->buildRuleCandidate($kind, $value);
+            $candidate = $this->buildRuleCandidate($ruleTarget, $kind, $value);
             if ($candidate !== null && !in_array($candidate['key'], $this->offeredRules, true)) {
                 $this->offeredRules[] = $candidate['key'];
                 $candidates[] = $candidate;
@@ -185,8 +202,9 @@ class AlertDetails implements ArgumentInterface
             return null;
         }
         $alertId = (int)($this->getAlert()['alert_id'] ?? 0);
-        $preflight = $this->preflight->getCached();
+        $preflight = $backend->getCachedCheck();
         return [
+            'backend' => $backend->getLabel(),
             'candidates' => $candidates,
             'alert_id' => $alertId,
             'allowed' => $this->authorization->isAllowed('MageLion_AiSentinel::block'),
@@ -201,6 +219,25 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the configured block backend, if blocking is enabled.
+     *
+     * @return BlockBackendInterface|null The configured backend, when blocking is enabled and it exists.
+     */
+    private function getBlockBackend(): ?BlockBackendInterface
+    {
+        if (!$this->config->isBlockEnabled()) {
+            return null;
+        }
+        try {
+            return $this->blockBackendPool->getActive();
+        } catch (LocalizedException) {
+            return null;
+        }
+    }
+
+    /**
+     * Collects the rule kinds and values worth offering for a mitigation item.
+     *
      * @param array $item
      * @return array[] [kind, value] pairs worth offering for this subject.
      */
@@ -217,6 +254,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the rule kinds and values to offer for a user agent.
+     *
      * @param string|null $userAgent
      * @return array[] [kind, value] pairs: the bot name (if it has a usable one) and the exact value.
      */
@@ -232,11 +271,14 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Builds a rule block candidate, or null when the rule could never apply.
+     *
+     * @param string $target Stored target of rule blocks in the backend.
      * @param string $kind
      * @param string $value
      * @return array|null Null when the rule could never be applied (malformed, would block everyone...).
      */
-    private function buildRuleCandidate(string $kind, string $value): ?array
+    private function buildRuleCandidate(string $target, string $kind, string $value): ?array
     {
         try {
             $rule = $this->blockSafeguards->normalizeRule($kind, $value);
@@ -246,11 +288,13 @@ class AlertDetails implements ArgumentInterface
         return $rule + [
             'kind_label' => BlockRule::getLabel($kind),
             'warning' => $this->blockSafeguards->getRuleWarning($rule),
-            'active' => $this->mitigationStorage->findActive(MitigationStorage::TARGET_FASTLY_DICT, $rule['key']),
+            'active' => $this->mitigationStorage->findActive($target, $rule['key']),
         ];
     }
 
     /**
+     * Returns why an address can never be blocked, if so.
+     *
      * @param string $ip
      * @return string|null Why the address can never be blocked, if so.
      */
@@ -265,6 +309,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the block duration options allowed by the configuration.
+     *
      * @return array<int, string> Hours => label, up to the configured maximum.
      */
     private function getTtlOptions(): array
@@ -287,6 +333,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the automatic rule block decisions of the alert.
+     *
      * @return array[] Automatic rule block decisions of the alert (paths, user agents): key, status, reason.
      */
     public function getAutoBlockRules(): array
@@ -296,6 +344,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Builds the subject by analysis verdict matrix.
+     *
      * @param array[] $analyses As returned by getAiAnalyses().
      * @return array[] Subject x analysis verdict matrix.
      */
@@ -305,6 +355,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the label of an AI recommended action.
+     *
      * @param string $action
      * @return string
      */
@@ -314,6 +366,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the label of an AI verdict.
+     *
      * @param string|null $verdict
      * @return string
      */
@@ -323,6 +377,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the alert presenter.
+     *
      * @return AlertPresenter Severity labels, base level description and findings of the alert.
      */
     public function getPresenter(): AlertPresenter
@@ -331,6 +387,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Describes the notification status of the alert, one line per fact.
+     *
      * @return string[] One line per notification fact (emailed, digest, closure, pending, errors).
      */
     public function getNotificationStatus(): array
@@ -340,10 +398,16 @@ class AlertDetails implements ArgumentInterface
             return [];
         }
         $lines = array_merge($this->describeEmails($alert), $this->describePending($alert));
-        return $lines ?: [(string)__('Not notified: its level is configured to be only recorded, or notifications are disabled.')];
+        return $lines ?: [
+            (string)__(
+                'Not notified: its level is configured to be only recorded, or notifications are disabled.'
+            ),
+        ];
     }
 
     /**
+     * Describes the emails sent for the alert.
+     *
      * @param array $alert
      * @return string[]
      */
@@ -364,6 +428,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Describes the digest and the pending follow-up of the alert.
+     *
      * @param array $alert
      * @return string[]
      */
@@ -376,7 +442,10 @@ class AlertDetails implements ArgumentInterface
             $lines[] = (string)__('Included in the digest of %1.', $this->formatDate($alert['digested_at']));
         }
         if ((int)$alert['followup_pending'] === 1) {
-            $lines[] = (string)__('Analysis and notification pending (attempts: %1).', (int)$alert['followup_attempts']);
+            $lines[] = (string)__(
+                'Analysis and notification pending (attempts: %1).',
+                (int)$alert['followup_attempts']
+            );
         }
         if (!empty($alert['followup_error'])) {
             $lines[] = (string)__('Last error: %1', $alert['followup_error']);
@@ -385,6 +454,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the events received for the alert.
+     *
      * @return array[]
      */
     public function getEvents(): array
@@ -394,6 +465,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Pretty-prints a JSON text, or returns it as is when it is not valid JSON.
+     *
      * @param string|null $json
      * @return string Pretty-printed JSON (or the raw text if it is not valid JSON).
      */
@@ -410,6 +483,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Formats a stored UTC date in the admin timezone.
+     *
      * @param string|null $utcDate "Y-m-d H:i:s" UTC as stored.
      * @return string In the admin's timezone.
      */
@@ -419,6 +494,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Tells whether a URL is safe to render as a link.
+     *
      * @param string|null $url
      * @return bool Whether it is safe to render as a link (only http/https).
      */
@@ -428,6 +505,8 @@ class AlertDetails implements ArgumentInterface
     }
 
     /**
+     * Returns the URL of the alert grid.
+     *
      * @return string
      */
     public function getBackUrl(): string

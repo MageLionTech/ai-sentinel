@@ -44,6 +44,8 @@ class SendDigest
     }
 
     /**
+     * Sends the digest email with the alerts pending notification.
+     *
      * @return void
      */
     public function execute(): void

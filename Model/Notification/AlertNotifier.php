@@ -56,6 +56,8 @@ class AlertNotifier
     }
 
     /**
+     * Emails the alert, queues it for the digest or does nothing, depending on the configuration.
+     *
      * @param int $alertId
      * @param string|null $trigger Outcome that requested the follow-up (see AlertRecorder); null when
      *     the notification cannot lead to an email (late opening, repeated closure).
@@ -82,15 +84,16 @@ class AlertNotifier
             if (!$this->isForced($alert, $subjects) && $this->isThrottled()) {
                 // A flood of alerts (a leaked secret, a misconfigured condition) must not flood the
                 // inboxes: the rest of the hour goes to the digest. Automatic blocks are never held back.
-                $this->logger->warning(sprintf('Alert %d held for the digest: the hourly email limit was reached.', $alertId));
+                $this->logger->warning(
+                    sprintf('Alert %d held for the digest: the hourly email limit was reached.', $alertId)
+                );
                 $this->alertStorage->update($alertId, ['digest_pending' => 1]);
                 return;
             }
             $this->email($alert, $subjects, $this->resolveKind($trigger, $alert));
             return;
         }
-        if (
-            $trigger === Outcome::CLOSED
+        if ($trigger === Outcome::CLOSED
             && $this->config->isClosedNotificationEnabled()
             && $alert['notified_level'] !== null
             && $alert['closed_notified_at'] === null
@@ -98,8 +101,7 @@ class AlertNotifier
             $this->email($alert, $subjects, NotificationKind::CLOSED);
             return;
         }
-        if (
-            in_array($trigger, self::DIGEST_TRIGGERS, true)
+        if (in_array($trigger, self::DIGEST_TRIGGERS, true)
             && $this->config->getLevelAction($severity) === NotificationAction::DIGEST
             && $alert['notified_level'] === null
             && $alert['digested_at'] === null
@@ -110,6 +112,8 @@ class AlertNotifier
     }
 
     /**
+     * Checks whether the alert or one of its subjects requires an email now.
+     *
      * @param array $alert
      * @param array[] $subjects
      * @return bool
@@ -121,8 +125,7 @@ class AlertNotifier
             return true;
         }
         $severity = (int)$alert['severity'];
-        if (
-            $this->config->getLevelAction($severity) === NotificationAction::EMAIL
+        if ($this->config->getLevelAction($severity) === NotificationAction::EMAIL
             && ($alert['notified_level'] === null || $severity > (int)$alert['notified_level'])
         ) {
             return true;
@@ -132,8 +135,7 @@ class AlertNotifier
                 // An automatic block is always emailed, whatever the level's action.
                 return true;
             }
-            if (
-                (int)$subject['notified'] === 0
+            if ((int)$subject['notified'] === 0
                 && $subject['severity'] !== null
                 && $this->config->getLevelAction((int)$subject['severity']) === NotificationAction::EMAIL
             ) {
@@ -144,6 +146,8 @@ class AlertNotifier
     }
 
     /**
+     * Checks whether the email reports an automatic block, which is never held back.
+     *
      * @param array $alert
      * @param array[] $subjects
      * @return bool Whether the email reports an automatic block (always sent).
@@ -162,6 +166,8 @@ class AlertNotifier
     }
 
     /**
+     * Checks whether the hourly email limit has been reached.
+     *
      * @return bool
      */
     private function isThrottled(): bool
@@ -171,6 +177,8 @@ class AlertNotifier
     }
 
     /**
+     * Picks the notification kind for the trigger and the alert state.
+     *
      * @param string $trigger
      * @param array $alert
      * @return string
@@ -181,13 +189,17 @@ class AlertNotifier
             return NotificationKind::CLOSED_WITHOUT_OPEN;
         }
         return match ($trigger) {
-            Outcome::UPDATED => $alert['notified_level'] === null ? NotificationKind::OPENED : NotificationKind::ESCALATED,
+            Outcome::UPDATED => $alert['notified_level'] === null
+                ? NotificationKind::OPENED
+                : NotificationKind::ESCALATED,
             Outcome::CLOSED => NotificationKind::CLOSED_UNNOTIFIED,
             default => NotificationKind::OPENED,
         };
     }
 
     /**
+     * Sends the alert email and records what was notified.
+     *
      * @param array $alert
      * @param array[] $subjects
      * @param string $kind
@@ -222,7 +234,11 @@ class AlertNotifier
             ),
             AuditLogger::ENTITY_ALERT,
             $alertId,
-            ['kind' => $kind, 'severity' => $severity, 'recipients' => count($this->config->getNotificationRecipients())]
+            [
+                'kind' => $kind,
+                'severity' => $severity,
+                'recipients' => count($this->config->getNotificationRecipients()),
+            ]
         );
     }
 }

@@ -16,6 +16,8 @@ namespace MageLion\AiSentinel\Model\Network;
 class CidrMatcher
 {
     /**
+     * Returns the canonical textual form of an IP address.
+     *
      * @param string $ip
      * @return string|null Canonical textual form (e.g. compressed, lowercase IPv6), null if not an IP.
      */
@@ -30,6 +32,8 @@ class CidrMatcher
     }
 
     /**
+     * Returns the canonical form of an IP or CIDR entry, validating its prefix length.
+     *
      * @param string $entry An IP or "IP/prefix".
      * @return string|null Canonical "IP" or "IP/prefix", null if invalid.
      */
@@ -53,6 +57,8 @@ class CidrMatcher
     }
 
     /**
+     * Parses a list of IPs and CIDR ranges into unique canonical entries.
+     *
      * @param string $list IPs/CIDRs separated by new lines, commas or spaces.
      * @return string[] Valid, canonical entries (invalid ones are dropped).
      */
@@ -69,6 +75,8 @@ class CidrMatcher
     }
 
     /**
+     * Checks whether an IP address belongs to any of the given CIDR ranges.
+     *
      * @param string $ip
      * @param string[] $cidrs Canonical entries as returned by parseList().
      * @return bool
@@ -88,6 +96,8 @@ class CidrMatcher
     }
 
     /**
+     * Checks whether a packed address belongs to a CIDR range.
+     *
      * @param string $ipBinary Packed address (inet_pton).
      * @param string $cidr
      * @return bool
@@ -138,6 +148,8 @@ class CidrMatcher
     }
 
     /**
+     * Checks whether a CIDR range overlaps any of the given ranges.
+     *
      * @param string $cidr
      * @param string[] $cidrs Canonical entries as returned by parseList().
      * @return bool
@@ -153,6 +165,8 @@ class CidrMatcher
     }
 
     /**
+     * Converts an IP address to its packed binary form.
+     *
      * @param string $ip
      * @return string|null Packed address, null if not a valid IPv4/IPv6 address. Validated first,
      *     so inet_pton() never emits a warning. An IPv4-mapped IPv6 address ("::ffff:192.0.2.1")

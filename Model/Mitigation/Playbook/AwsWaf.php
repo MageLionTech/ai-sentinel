@@ -44,19 +44,33 @@ class AwsWaf extends AbstractPlaybook
             'prerequisites' => [
                 $this->step(
                     (string)__('IP set and rule'),
-                    (string)__('The IP set "%1" (scope %2, one per IP version) must exist and a rule of the web ACL must block the requests whose source IP is in it.', $ipSet, $scope)
+                    (string)__(
+                        // phpcs:ignore Generic.Files.LineLength.TooLong
+                        'The IP set "%1" (scope %2, one per IP version) must exist and a rule of the web ACL must block the requests whose source IP is in it.',
+                        $ipSet,
+                        $scope
+                    )
                 ),
             ],
             'steps' => [
                 $this->step(
                     (string)__('Add the address'),
-                    (string)__('Console > WAF & Shield > IP sets > "%1" > Add IP address. Or with the AWS CLI: update-ip-set REPLACES the whole list, so read it first and send every address plus the new one:', $ipSet),
+                    (string)__(
+                        // phpcs:ignore Generic.Files.LineLength.TooLong
+                        'Console > WAF & Shield > IP sets > "%1" > Add IP address. Or with the AWS CLI: update-ip-set REPLACES the whole list, so read it first and send every address plus the new one:',
+                        $ipSet
+                    ),
                     "aws wafv2 get-ip-set --name {$ipSet} --scope {$scope} --id \$IP_SET_ID\n"
                     . "aws wafv2 update-ip-set --name {$ipSet} --scope {$scope} --id \$IP_SET_ID \\\n"
                     . "  --lock-token \$LOCK_TOKEN --addresses <current addresses...> " . $target->getCidr()
                 ),
             ],
-            'undo' => [$this->step((string)__('Unblock'), (string)__('Remove the address from the IP set (same commands, without it).'))],
+            'undo' => [
+                $this->step(
+                    (string)__('Unblock'),
+                    (string)__('Remove the address from the IP set (same commands, without it).')
+                ),
+            ],
         ];
     }
 
@@ -69,7 +83,10 @@ class AwsWaf extends AbstractPlaybook
             'steps' => [
                 $this->step(
                     (string)__('Rule by user agent'),
-                    (string)__('Web ACL > Add rule > Rule builder: inspect the "User-Agent" header, match type "Matches regular expression" (or "Contains string"), action Block:'),
+                    (string)__(
+                        // phpcs:ignore Generic.Files.LineLength.TooLong
+                        'Web ACL > Add rule > Rule builder: inspect the "User-Agent" header, match type "Matches regular expression" (or "Contains string"), action Block:'
+                    ),
                     $this->userAgentPattern($target)
                 ),
             ],
@@ -85,7 +102,10 @@ class AwsWaf extends AbstractPlaybook
             'steps' => [
                 $this->step(
                     (string)__('Rule by path'),
-                    (string)__('Web ACL > Add rule > Rule builder: inspect "URI path", match type "Matches regular expression", action Block:'),
+                    (string)__(
+                        // phpcs:ignore Generic.Files.LineLength.TooLong
+                        'Web ACL > Add rule > Rule builder: inspect "URI path", match type "Matches regular expression", action Block:'
+                    ),
                     $this->pathPattern($target)
                 ),
             ],
@@ -101,7 +121,10 @@ class AwsWaf extends AbstractPlaybook
             'steps' => [
                 $this->step(
                     (string)__('Rate-based rule'),
-                    (string)__('Web ACL > Add rule > Rate-based rule: limit per source IP over a 1 to 10 minute window, optionally scoped to the affected paths, action Block.')
+                    (string)__(
+                        // phpcs:ignore Generic.Files.LineLength.TooLong
+                        'Web ACL > Add rule > Rate-based rule: limit per source IP over a 1 to 10 minute window, optionally scoped to the affected paths, action Block.'
+                    )
                 ),
             ],
         ];

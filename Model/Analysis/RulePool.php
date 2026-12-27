@@ -25,6 +25,8 @@ class RulePool
     }
 
     /**
+     * Returns the registered analysis rules.
+     *
      * @return RuleInterface[]
      */
     public function getAll(): array
@@ -33,6 +35,8 @@ class RulePool
     }
 
     /**
+     * Returns the label of a rule by its code.
+     *
      * @param string $code
      * @return string Label of the rule, or the code itself if it is no longer registered.
      */

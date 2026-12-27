@@ -26,6 +26,8 @@ class EventConsumer
     }
 
     /**
+     * Processes the event whose id was received from the queue.
+     *
      * @param string $eventId
      * @return void
      */

@@ -38,6 +38,8 @@ class AlertStorage
     }
 
     /**
+     * Returns the database connection.
+     *
      * @return AdapterInterface
      */
     public function getConnection(): AdapterInterface
@@ -64,6 +66,8 @@ class AlertStorage
     }
 
     /**
+     * Loads an alert row by id.
+     *
      * @param int $alertId
      * @return array|null
      */
@@ -76,6 +80,8 @@ class AlertStorage
     }
 
     /**
+     * Inserts an alert row with its creation and update times.
+     *
      * @param array $data
      * @return int New alert id.
      */
@@ -89,6 +95,8 @@ class AlertStorage
     }
 
     /**
+     * Updates an alert row and its update time.
+     *
      * @param int $alertId
      * @param array $data
      * @return void
@@ -103,6 +111,8 @@ class AlertStorage
     }
 
     /**
+     * Counts the alerts emailed in the last given seconds.
+     *
      * @param int $seconds
      * @return int Alert emails sent in the last $seconds.
      */
@@ -151,6 +161,8 @@ class AlertStorage
     }
 
     /**
+     * Returns the subject rows of an alert, grouped by type.
+     *
      * @param int $alertId
      * @return array[]
      */
@@ -167,6 +179,7 @@ class AlertStorage
 
     /**
      * Denormalized "1.2.3.4, 5.6.7.8 (+3)" text so grids can show and filter subjects without a join.
+     *
      * IPs first: they are what the alert is usually about.
      *
      * @param int $alertId
@@ -193,6 +206,8 @@ class AlertStorage
     }
 
     /**
+     * Saves the severity level of each subject, one query per level.
+     *
      * @param int[] $levels Subject id => severity level.
      * @return void
      */
@@ -212,6 +227,8 @@ class AlertStorage
     }
 
     /**
+     * Updates a subject row.
+     *
      * @param int $subjectId
      * @param array $data
      * @return void
@@ -226,6 +243,8 @@ class AlertStorage
     }
 
     /**
+     * Flags every subject of the alert as notified, including for automatic blocks.
+     *
      * @param int $alertId
      * @return void
      */
@@ -239,8 +258,9 @@ class AlertStorage
     }
 
     /**
-     * Takes the follow-up of an alert for the caller; a claim older than $staleSeconds is considered
-     * abandoned (dead worker) and can be taken over.
+     * Takes the follow-up of an alert for the caller.
+     *
+     * A claim older than $staleSeconds is considered abandoned (dead worker) and can be taken over.
      *
      * @param int $alertId
      * @param int $staleSeconds
@@ -261,8 +281,9 @@ class AlertStorage
     }
 
     /**
-     * Clears the follow-up only if no notification arrived since it was read; otherwise just releases
-     * the claim so the caller (or the rescue cron) runs it again.
+     * Clears the follow-up only if no notification arrived since it was read.
+     *
+     * Otherwise just releases the claim so the caller (or the rescue cron) runs it again.
      *
      * @param int $alertId
      * @param int $version followup_version read when the follow-up started.
@@ -293,6 +314,8 @@ class AlertStorage
     }
 
     /**
+     * Records a failed follow-up attempt and gives up after the maximum attempts.
+     *
      * @param int $alertId
      * @param string $error
      * @param int $maxAttempts
@@ -318,6 +341,8 @@ class AlertStorage
     }
 
     /**
+     * Returns the ids of alerts whose follow-up is still pending, oldest first.
+     *
      * @param int $olderThanSeconds Only alerts last changed before this, so the normal path has had its chance.
      * @param int $limit
      * @return int[]
@@ -336,6 +361,8 @@ class AlertStorage
     }
 
     /**
+     * Returns a batch of alert ids above the given id.
+     *
      * @param int $afterId
      * @param int $limit
      * @return int[] Alert ids above $afterId, ascending (for batched iteration).
@@ -353,6 +380,8 @@ class AlertStorage
     }
 
     /**
+     * Returns the alerts waiting for the digest.
+     *
      * @param int $limit
      * @return array[] Alert rows waiting for the digest, most severe first.
      */
@@ -369,6 +398,8 @@ class AlertStorage
     }
 
     /**
+     * Flags the alerts as included in a digest.
+     *
      * @param int[] $alertIds
      * @return void
      */
@@ -385,6 +416,8 @@ class AlertStorage
     }
 
     /**
+     * Deletes the alerts not updated in the given number of days.
+     *
      * @param int $days
      * @return int Deleted alerts (subjects go with them through the foreign key).
      */
@@ -394,6 +427,8 @@ class AlertStorage
     }
 
     /**
+     * Returns the full table name, with prefix.
+     *
      * @param string $table
      * @return string
      */

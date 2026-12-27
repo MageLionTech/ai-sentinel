@@ -37,6 +37,8 @@ class Cleanup
     }
 
     /**
+     * Deletes events, alerts and audit rows older than their retention period.
+     *
      * @return void
      */
     public function execute(): void

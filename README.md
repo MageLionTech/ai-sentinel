@@ -13,9 +13,9 @@ SPDX-License-Identifier: OSL-3.0
 **Languages:** English | [Español](docs/es/README.md)
 
 Security module for Magento / Adobe Commerce that receives anomalous traffic alerts from a monitoring tool
-(New Relic or any other one that sends a JSON webhook), stores them, analyzes them with rules and, optionally,
-with AI, notifies by email and helps mitigate them at the edge (CDN / WAF): it explains how to do it on the
-project's platform, allows blocking in one click on Fastly and can automatically block critical attacks.
+(New Relic, Grafana, Kibana or any other one that sends a JSON webhook), stores them, analyzes them with rules
+and, optionally, with AI, notifies by email and helps mitigate them: it explains how to do it on the project's
+platform, allows blocking in one click (Fastly, Cloudflare or nginx) and can automatically block critical attacks.
 
 It is a **generic, self-contained module**: it does not depend on any other functional module (it has its own AI
 provider layer) and contains no project-specific logic. What is specific to each project (rules, sources,
@@ -33,7 +33,7 @@ verifiers, platforms...) is added from an extension module, without touching thi
 ## How it works
 
 ```text
-Source (New Relic, Grafana, Elastic...) ──POST──▶ /aisentinel/webhook/receive/source/<code>
+Source (New Relic, Grafana, Kibana...) ───POST──▶ /aisentinel/webhook/receive/source/<code>
    ├─ module and source enabled? correct secret? sender IP allowed?            → if not, 403 (nothing is stored)
    ├─ size? JSON object? per-minute rate?                                     → 413 / 400 / 429
    └─ stores the raw body and responds 202 in milliseconds
@@ -44,7 +44,7 @@ Source (New Relic, Grafana, Elastic...) ──POST──▶ /aisentinel/webhook/
                                    ▼
    AlertFollowUp:  AlertAnalyzer  → severity level by rules (alert and each subject: IP, user agent, fingerprint)
                    AiAnalyzer     → LLM verdict per subject (optional)
-                   AutoBlocker    → automatic blocking on Fastly of critical attacks (optional)
+                   AutoBlocker    → automatic blocking of critical attacks on the active backend (optional)
                    AlertNotifier  → email at the moment, daily digest or nothing, depending on the level
 ```
 
@@ -68,13 +68,13 @@ Principles followed throughout the module:
 
 | Part | What it does | By default |
 |---|---|---|
-| **Ingestion** | Webhook authenticated per source (secret in a header, optional sender IPs, maximum size and rate), raw storage, deduplication, queue and normalization. Included sources: New Relic and a generic JSON | Disabled |
+| **Ingestion** | Webhook authenticated per source (secret in a header, optional sender IPs, maximum size and rate), raw storage, deduplication, queue and normalization. Included sources: New Relic, Grafana, Kibana and a generic JSON | Disabled |
 | **Rules and levels** | Base level according to the source priority (or a per-condition adjustment) and deterministic rules that raise it: secret files, webshells, scanning of other platforms, library or empty user agents, excess 404s. Levels: info, low, medium, high, critical | Active with the module |
 | **Notifications** | Email at the moment, daily digest or log only, configurable per level. An alert is notified once per level; it is notified again if it rises in level or new IPs appear | Disabled |
 | **AI analysis** | An LLM (OpenAI-compatible or Anthropic) gives a verdict per subject with confidence, reasons, recommended action and mitigation type. Hourly budget, IP masking and model comparison | Disabled |
 | **Mitigation guide** | Step-by-step instructions per platform (Fastly, Cloudflare, nginx, Apache, Varnish, AWS WAF or another) to block the IP, the user agent or the paths, or to rate limit, on the detail page and in the email | Active (Fastly) |
-| **One-click blocking (Fastly)** | Blocks an IP (Edge ACL) or a rule: bot name, user agent, TLS fingerprint or path (Edge Dictionary), with duration, unblocking, expiry, reconciliation and safeguards | Disabled |
-| **Automatic blocking** | Blocks on its own, within seconds, the critical IPs that the AI rates as malicious and an independent verification (New Relic) confirms, and, optionally, the paths they probed and the bot names the AI chooses. Dry-run, circuit breaker, duration by recurrence and mandatory email | Disabled (dry-run) |
+| **One-click blocking** | Blocks an IP or, on Fastly, a rule (bot name, user agent, TLS fingerprint or path), with duration, unblocking, expiry, reconciliation and safeguards. Backends: Fastly (Edge ACL and Dictionary), Cloudflare (IP list + WAF rule) and nginx (`geo` file); others, from an extension module | Disabled |
+| **Automatic blocking** | Blocks on its own, within seconds, the critical IPs that the AI rates as malicious and an independent verification (New Relic, Loki or Elasticsearch) confirms, and, optionally, the paths they probed and the bot names the AI chooses. Dry-run, circuit breaker, duration by recurrence and mandatory email | Disabled (dry-run) |
 | **Audit** | Insert-only log of everything the module does: alerts, level changes, emails, analyses, blocks | Always |
 
 The details of each part and its configuration are in [docs/INSTALLATION.md](docs/INSTALLATION.md).
@@ -85,8 +85,12 @@ The details of each part and its configuration are in [docs/INSTALLATION.md](doc
 - **Alerts**: grid with level, AI verdict and status. The detail page shows the normalized data, the subjects with
   their level and the automatic decision, the rule findings, the AI analyses (model comparison), the mitigation
   guide with the block buttons, the context and each raw submission.
-- **Received events**, **Edge blocks** (history, unblocking and Fastly check) and **Audit**.
+- **Received events**, **Edge blocks** (history, unblocking and backend check) and **Audit**.
 - **Configuration**: *Stores → Configuration → MAGELION EXTENSIONS → AI Sentinel* (global scope only).
+
+![AI Sentinel alerts grid](docs/img/admin-alerts.png)
+
+*Alerts grid (`MageLion → AI Sentinel → Alerts`), captured locally with documentation IPs.*
 
 **CLI**:
 
@@ -95,8 +99,9 @@ The details of each part and its configuration are in [docs/INSTALLATION.md](doc
 | `magelion:aisentinel:replay [--source=newrelic] [--sync] <files...>` | Ingests stored payloads as if the source had sent them (tests) |
 | `magelion:aisentinel:analyze [--all] [ids...]` | Recalculates the levels with the current rules (never sends emails) |
 | `magelion:aisentinel:ai-analyze <ids...> [--model=...] [--ignore-budget] [--details] [--show-prompt]` | AI analysis now, model comparison or view the exact prompt |
-| `magelion:aisentinel:fastly:check` | Checks, read-only, that Fastly is ready to block |
-| `magelion:aisentinel:block <ip> \| --rule=<type>:<value> \| --unblock=<id>` | Blocks or unblocks on Fastly with the same checks as the admin |
+| `magelion:aisentinel:doctor [--format=json] [--offline]` | Checks, read-only, the environment: platform, sources, AI, edge platform and block backend, automatic blocking, cron and email (non-zero exit code if something fails) |
+| `magelion:aisentinel:block:check [--backend=<code>]` | Checks, read-only, that the block backend is ready (`fastly:check`, Fastly only, is kept) |
+| `magelion:aisentinel:block <ip> \| --rule=<type>:<value> \| --unblock=<id>` | Blocks or unblocks on the active backend with the same checks as the admin |
 
 **Crons** (group `default`): `magelion_aisentinel_process_pending` (every 5 min, rescue of events and follow-ups),
 `magelion_aisentinel_send_digest` (digest, according to configuration), `magelion_aisentinel_expire_blocks` (every
@@ -113,20 +118,25 @@ MageLion_AiSentinel/
 │   │   ├── NormalizedAlertInterface.php (Source-independent view of an alert)
 │   │   └── SubjectInterface.php (IP, JA3/JA4 fingerprint or user agent of an alert)
 │   ├── AutoBlockVerifierInterface.php (Extra check before an automatic block)
+│   ├── BlockBackendInterface.php (Where blocks are executed: Fastly, nginx, Cloudflare...)
 │   ├── EvidenceExtractorInterface.php (Source context → evidence for the rules)
 │   ├── InboundSourceInterface.php (Adapter for a monitoring tool)
 │   ├── LlmProviderInterface.php (AI provider with structured output)
 │   ├── MitigationPlaybookInterface.php (Mitigation instructions for a platform)
 │   └── RuleInterface.php (Deterministic analysis rule)
 ├── Block/Email/Notification.php (Body of the alert and digest emails)
-├── Console/Command (replay, analyze, ai-analyze, fastly:check, block)
+├── Console/Command (replay, analyze, ai-analyze, doctor, block:check, fastly:check, block)
 ├── Controller
-│   ├── Adminhtml (Alert, Event, Audit, Block: grids, detail page, block, unblock, check Fastly)
+│   ├── Adminhtml (Alert, Event, Audit, Block: grids, detail page, block, unblock, check the backend)
 │   └── Webhook/Receive.php (Endpoint for the sources)
 ├── Cron (ProcessPendingEvents, SendDigest, ExpireBlocks, ReconcileBlocks, Cleanup)
 ├── docs
+│   ├── es (Spanish translation: README, INSTALACION, DESARROLLO, FUENTES_GRAFANA_KIBANA, EJEMPLOS_ALERTAS)
 │   ├── fastly (VCL snippets for blocking by IP and by rules)
+│   ├── img (screenshots)
+│   ├── ALERT_EXAMPLES.md
 │   ├── DEVELOPMENT.md
+│   ├── GRAFANA_KIBANA_SOURCES.md
 │   └── INSTALLATION.md
 ├── Helper/Config.php (All the configuration)
 ├── Model
@@ -134,17 +144,22 @@ MageLion_AiSentinel/
 │   ├── Analysis (AlertAnalyzer, BaseLevelResolver, Evidence, Finding, RulePool, Severity, Rule/*)
 │   ├── Audit/AuditLogger.php
 │   ├── AutoBlock (AutoBlocker, RuleAutoBlocker, AutoBlockPolicy, AutoBlockStatus)
+│   ├── Doctor (CheckPool, CheckResult, Check/*: environment report of the doctor command)
+│   ├── Cloudflare (CloudflareClient: IP lists, asynchronous operations and WAF rules)
 │   ├── Fastly (FastlyClient: minimal ACL and dictionary API; Preflight: would it really block?)
 │   ├── Ingestion/EventIngestor.php (Raw storage, deduplication, rate, queue)
 │   ├── Llm (LlmRequest, LlmResponse, ProviderPool, Http/OpenAiCompatible, Http/Anthropic)
 │   ├── Mitigation (BlockManager, BlockSafeguards, BlockRule, MitigationAdvisor, Playbook/*)
+│   │   └── Backend (BlockBackendPool, FastlyBackend, NginxBackend, CloudflareBackend, CheckResult, CheckCache)
 │   ├── Notification (AlertNotifier: decides; Mailer: sends; NotificationKind)
 │   ├── Processing (EventProcessor, AlertRecorder, AlertFollowUp, ImmediateProcessor, Outcome)
 │   ├── Source
 │   │   ├── NewRelic (Source, EvidenceExtractor, NerdGraphVerifier)
+│   │   ├── Grafana/Source.php, Kibana/Source.php (Native formats)
 │   │   └── Pool.php (Registered sources; the generic one is a virtualType of the New Relic reader)
-│   └── Storage (EventStorage, AlertStorage, AiAnalysisStorage, MitigationStorage)
-├── Test/Fixture/newrelic (Sample payloads with documentation IPs)
+│   ├── Storage (EventStorage, AlertStorage, AiAnalysisStorage, MitigationStorage)
+│   └── Verifier (AbstractLogVerifier, Loki\LokiVerifier, Elasticsearch\ElasticsearchVerifier)
+├── Test/Fixture (newrelic, grafana, kibana: sample payloads with documentation IPs)
 ├── Ui/Component/Listing/Column (Grid options and actions)
 ├── ViewModel/AlertDetails.php (Alert detail page)
 └── view/adminhtml (layouts, grids, detail page and email templates)
@@ -160,13 +175,18 @@ and `magelion_aisentinel_audit`.
   `Magento_Store` and `Magento_Ui`, plus `guzzlehttp/guzzle`.
 - **Optional, with no code dependency**:
   - an **LLM provider** (OpenAI-compatible or Anthropic API) for the AI analysis;
-  - **Fastly** for one-click and automatic blocking. The credentials can be read from the configuration of the
-    official Fastly module for Magento (`Fastly_Cdn`), if installed, or configured separately;
-  - a **New Relic account** (user key) for the verification before an automatic block.
+  - a **block backend** for one-click and automatic blocking: **Fastly** (the credentials can be read from
+    `Fastly_Cdn`, if installed, or configured separately), **Cloudflare** (API token) or **nginx** (`geo` file and
+    a process that reloads it);
+  - a **verifier** before an automatic block: **New Relic** (user key), **Loki** or
+    **Elasticsearch / OpenSearch** (read-only credentials).
 
 ### Installation, configuration and development
 
-- [Installation and configuration](docs/INSTALLATION.md): enable each part, configure the sources, Fastly and the
-  AI, test locally and validate in a real environment.
+- [Installation and configuration](docs/INSTALLATION.md): enable each part, configure the sources, the block backends
+  and the AI, test locally and validate in a real environment.
 - [Development](docs/DEVELOPMENT.md): architecture, data model and how to extend the module (sources, rules,
-  AI providers, mitigation platforms, verifiers).
+  AI providers, mitigation platforms, block backends, verifiers).
+- [Alert examples](docs/ALERT_EXAMPLES.md): generic alerts for New Relic, Grafana and Kibana (request floods,
+  `.env` probing, exploits, scanners, brute force, card testing...).
+- [Changelog](CHANGELOG.md): changes in each version.

@@ -54,7 +54,11 @@ abstract class AbstractHttpProvider implements LlmProviderInterface
             // The message may contain the response body, never the request headers (the key).
             $this->logger->error(sprintf('[%s] HTTP call failed: %s', $this->getCode(), $exception->getMessage()));
             throw new LlmException(
-                __('The AI provider "%1" could not be reached: %2', $this->getCode(), $this->shorten($exception->getMessage())),
+                __(
+                    'The AI provider "%1" could not be reached: %2',
+                    $this->getCode(),
+                    $this->shorten($exception->getMessage())
+                ),
                 $exception instanceof \Exception ? $exception : null
             );
         }
@@ -67,6 +71,8 @@ abstract class AbstractHttpProvider implements LlmProviderInterface
     }
 
     /**
+     * Decodes an answer text as a JSON object, removing a surrounding Markdown code fence.
+     *
      * @param string $text Answer text that should be a JSON object, maybe wrapped in a Markdown fence.
      * @return array|null
      */
@@ -81,6 +87,8 @@ abstract class AbstractHttpProvider implements LlmProviderInterface
     }
 
     /**
+     * Truncates an error message to 300 characters.
+     *
      * @param string $message
      * @return string
      */
@@ -90,6 +98,8 @@ abstract class AbstractHttpProvider implements LlmProviderInterface
     }
 
     /**
+     * Returns the validated base URL of the provider API.
+     *
      * @param string|null $configured
      * @return string Base URL actually used, with a trailing slash.
      * @throws LlmException
@@ -97,23 +107,31 @@ abstract class AbstractHttpProvider implements LlmProviderInterface
     abstract protected function resolveBaseUrl(?string $configured): string;
 
     /**
+     * Returns the path of the completion endpoint.
+     *
      * @return string Path appended to the base URL.
      */
     abstract protected function getEndpointPath(): string;
 
     /**
+     * Builds the HTTP headers of the request.
+     *
      * @param LlmRequest $request
      * @return array HTTP headers, including authentication.
      */
     abstract protected function buildHeaders(LlmRequest $request): array;
 
     /**
+     * Builds the JSON body of the request in the vendor format.
+     *
      * @param LlmRequest $request
      * @return array
      */
     abstract protected function buildPayload(LlmRequest $request): array;
 
     /**
+     * Converts the decoded vendor response into an LLM response.
+     *
      * @param array $body
      * @return LlmResponse
      * @throws LlmException

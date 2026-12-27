@@ -46,6 +46,8 @@ class Target
     }
 
     /**
+     * Returns the mitigation type.
+     *
      * @return string
      */
     public function getType(): string
@@ -54,6 +56,8 @@ class Target
     }
 
     /**
+     * Returns the human-readable subject.
+     *
      * @return string
      */
     public function getSubject(): string
@@ -62,6 +66,8 @@ class Target
     }
 
     /**
+     * Returns the id of the alert the mitigation comes from.
+     *
      * @return int
      */
     public function getAlertId(): int
@@ -70,6 +76,8 @@ class Target
     }
 
     /**
+     * Returns the CIDR to block, for IP mitigations.
+     *
      * @return string|null
      */
     public function getCidr(): ?string
@@ -78,6 +86,8 @@ class Target
     }
 
     /**
+     * Returns the address, or the network address of the CIDR.
+     *
      * @return string|null
      */
     public function getIp(): ?string
@@ -86,6 +96,8 @@ class Target
     }
 
     /**
+     * Tells whether the address is IPv6.
+     *
      * @return bool
      */
     public function isIpv6(): bool
@@ -94,6 +106,8 @@ class Target
     }
 
     /**
+     * Tells whether the target is a network range.
+     *
      * @return bool Whether the CIDR covers more than one address.
      */
     public function isRange(): bool
@@ -102,6 +116,8 @@ class Target
     }
 
     /**
+     * Returns the user agent as received, for display only.
+     *
      * @return string|null
      */
     public function getUserAgent(): ?string
@@ -110,6 +126,8 @@ class Target
     }
 
     /**
+     * Returns the escaped user agent pattern, when the value is safe.
+     *
      * @return string|null
      */
     public function getUserAgentPattern(): ?string
@@ -118,6 +136,8 @@ class Target
     }
 
     /**
+     * Returns the paths as received, for display only.
+     *
      * @return string[]
      */
     public function getPaths(): array
@@ -126,6 +146,8 @@ class Target
     }
 
     /**
+     * Returns the escaped pattern of the safe paths, if any.
+     *
      * @return string|null
      */
     public function getPathPattern(): ?string
@@ -134,6 +156,8 @@ class Target
     }
 
     /**
+     * Returns the number of days after which the mitigation should be reviewed.
+     *
      * @return int
      */
     public function getReviewDays(): int
@@ -142,6 +166,8 @@ class Target
     }
 
     /**
+     * Builds the comment that traces a rule back to the alert.
+     *
      * @return string Comment to leave next to the rule, so it can be traced back to the alert.
      */
     public function getComment(): string

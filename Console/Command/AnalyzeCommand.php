@@ -90,6 +90,8 @@ class AnalyzeCommand extends Command
     }
 
     /**
+     * Yields the given alert ids, or every stored alert id in batches when all is set.
+     *
      * @param int[] $ids
      * @param bool $all
      * @return iterable<int>

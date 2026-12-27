@@ -45,6 +45,8 @@ class ProcessPendingEvents
     }
 
     /**
+     * Processes the pending events and the pending alert follow-ups.
+     *
      * @return void
      */
     public function execute(): void
@@ -54,6 +56,8 @@ class ProcessPendingEvents
     }
 
     /**
+     * Releases stuck events and processes the events still pending.
+     *
      * @return void
      */
     private function processPendingEvents(): void
@@ -74,12 +78,17 @@ class ProcessPendingEvents
     }
 
     /**
+     * Runs the alert follow-ups still pending.
+     *
      * @return void
      */
     private function processPendingFollowUps(): void
     {
         $followUps = 0;
-        foreach ($this->alertStorage->findFollowUpPendingIds(self::PENDING_MIN_AGE_SECONDS, self::BATCH_SIZE) as $alertId) {
+        foreach ($this->alertStorage->findFollowUpPendingIds(
+            self::PENDING_MIN_AGE_SECONDS,
+            self::BATCH_SIZE
+        ) as $alertId) {
             if ($this->alertFollowUp->run($alertId)) {
                 $followUps++;
             }

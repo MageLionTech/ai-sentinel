@@ -70,6 +70,8 @@ class UserAgentRule implements RuleInterface
     }
 
     /**
+     * Builds findings for the IP profiles whose user agent is empty or matches a pattern.
+     *
      * @param array[] $profiles
      * @param string[] $patterns
      * @param int $level
@@ -97,6 +99,8 @@ class UserAgentRule implements RuleInterface
     }
 
     /**
+     * Builds findings for the user agent subjects that match a pattern.
+     *
      * @param array[] $subjects
      * @param string[] $patterns
      * @param int $level
@@ -106,8 +110,7 @@ class UserAgentRule implements RuleInterface
     {
         $findings = [];
         foreach ($subjects as $subject) {
-            if (
-                $subject['type'] === SubjectInterface::TYPE_USER_AGENT
+            if ($subject['type'] === SubjectInterface::TYPE_USER_AGENT
                 && $this->matchesAny($subject['value'], $patterns)
             ) {
                 $findings[] = new Finding(
@@ -123,6 +126,8 @@ class UserAgentRule implements RuleInterface
     }
 
     /**
+     * Checks whether a user agent matches any pattern, logging PCRE failures.
+     *
      * @param string $userAgent
      * @param string[] $patterns
      * @return bool
@@ -136,7 +141,12 @@ class UserAgentRule implements RuleInterface
             }
             if ($result === false) {
                 // PCRE gave up (backtrack limit): visible in the log instead of a silent "no match".
-                $this->logger->warning(sprintf('Rule %s: pattern %s failed on a value: %s', $this->getCode(), $pattern, preg_last_error_msg()));
+                $this->logger->warning(sprintf(
+                    'Rule %s: pattern %s failed on a value: %s',
+                    $this->getCode(),
+                    $pattern,
+                    preg_last_error_msg()
+                ));
             }
         }
         return false;

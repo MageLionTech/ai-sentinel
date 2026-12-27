@@ -4,7 +4,6 @@ Copyright (c) 2026-present Rubén García Rodela
 Licensed under the Open Software License version 3.0
 SPDX-License-Identifier: OSL-3.0
 -->
-
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
 
@@ -35,15 +34,27 @@ SPDX-License-Identifier: OSL-3.0
         </arguments>
     </type>
     <!--
-        Verifiers an automatic block must pass (item name = code). None by default; the New Relic one is
-        enabled from its own config group (it refuses nothing while disabled).
+        Verifiers an automatic block must pass (item name = code). Each one is enabled from its own config
+        group (they refuse nothing while disabled): New Relic (NerdGraph), Loki and Elasticsearch / OpenSearch.
     -->
     <type name="MageLion\AiSentinel\Model\AutoBlock\AutoBlockPolicy">
         <arguments>
             <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
             <argument name="verifiers" xsi:type="array">
                 <item name="newrelic_nerdgraph" xsi:type="object">MageLion\AiSentinel\Model\Source\NewRelic\NerdGraphVerifier</item>
+                <item name="loki" xsi:type="object">MageLion\AiSentinel\Model\Verifier\Loki\LokiVerifier</item>
+                <item name="elasticsearch" xsi:type="object">MageLion\AiSentinel\Model\Verifier\Elasticsearch\ElasticsearchVerifier</item>
             </argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Verifier\Loki\LokiVerifier">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Model\Verifier\Elasticsearch\ElasticsearchVerifier">
+        <arguments>
+            <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
         </arguments>
     </type>
     <type name="MageLion\AiSentinel\Model\Ingestion\EventIngestor">
@@ -96,6 +107,15 @@ SPDX-License-Identifier: OSL-3.0
             <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
         </arguments>
     </type>
+    <type name="MageLion\AiSentinel\Model\Mitigation\Backend\BlockBackendPool">
+        <arguments>
+            <argument name="backends" xsi:type="array">
+                <item name="fastly" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Backend\FastlyBackend</item>
+                <item name="nginx" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Backend\NginxBackend</item>
+                <item name="cloudflare" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Backend\CloudflareBackend</item>
+            </argument>
+        </arguments>
+    </type>
     <type name="MageLion\AiSentinel\Model\Mitigation\BlockManager">
         <arguments>
             <argument name="logger" xsi:type="object">MageLion\AiSentinel\Logger\Logger</argument>
@@ -136,6 +156,8 @@ SPDX-License-Identifier: OSL-3.0
             <argument name="sources" xsi:type="array">
                 <item name="newrelic" xsi:type="object">MageLion\AiSentinel\Model\Source\NewRelic\Source</item>
                 <item name="generic" xsi:type="object">MageLion\AiSentinel\Model\Source\GenericSource</item>
+                <item name="grafana" xsi:type="object">MageLion\AiSentinel\Model\Source\Grafana\Source</item>
+                <item name="kibana" xsi:type="object">MageLion\AiSentinel\Model\Source\Kibana\Source</item>
             </argument>
         </arguments>
     </type>
@@ -149,6 +171,8 @@ SPDX-License-Identifier: OSL-3.0
             <argument name="extractors" xsi:type="array">
                 <item name="newrelic" xsi:type="object">MageLion\AiSentinel\Model\Source\NewRelic\EvidenceExtractor</item>
                 <item name="generic" xsi:type="object">MageLion\AiSentinel\Model\Source\NewRelic\EvidenceExtractor</item>
+                <item name="grafana" xsi:type="object">MageLion\AiSentinel\Model\Source\NewRelic\EvidenceExtractor</item>
+                <item name="kibana" xsi:type="object">MageLion\AiSentinel\Model\Source\NewRelic\EvidenceExtractor</item>
             </argument>
         </arguments>
     </type>
@@ -228,6 +252,24 @@ SPDX-License-Identifier: OSL-3.0
         </arguments>
     </type>
 
+    <!--
+        Sections of "magelion:aisentinel:doctor", in report order. Another module can add one
+        (MageLion\AiSentinel\Api\EnvironmentCheckInterface) or replace one by its key.
+    -->
+    <type name="MageLion\AiSentinel\Model\Doctor\CheckPool">
+        <arguments>
+            <argument name="checks" xsi:type="array">
+                <item name="environment" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\EnvironmentCheck</item>
+                <item name="sources" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\SourcesCheck</item>
+                <item name="ai" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\AiCheck</item>
+                <item name="blocking" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\BlockingCheck</item>
+                <item name="autoblock" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\AutoBlockCheck</item>
+                <item name="processing" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\ProcessingCheck</item>
+                <item name="notifications" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\NotificationsCheck</item>
+            </argument>
+        </arguments>
+    </type>
+
     <!-- The CLI must not instantiate the whole pipeline just to list commands. -->
     <type name="MageLion\AiSentinel\Console\Command\ReplayCommand">
         <arguments>
@@ -251,6 +293,16 @@ SPDX-License-Identifier: OSL-3.0
             <argument name="preflight" xsi:type="object">MageLion\AiSentinel\Model\Fastly\Preflight\Proxy</argument>
         </arguments>
     </type>
+    <type name="MageLion\AiSentinel\Console\Command\BlockCheckCommand">
+        <arguments>
+            <argument name="backendPool" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\Backend\BlockBackendPool\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Console\Command\DoctorCommand">
+        <arguments>
+            <argument name="checkPool" xsi:type="object">MageLion\AiSentinel\Model\Doctor\CheckPool\Proxy</argument>
+        </arguments>
+    </type>
     <type name="MageLion\AiSentinel\Console\Command\BlockCommand">
         <arguments>
             <argument name="blockManager" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\BlockManager\Proxy</argument>
@@ -263,7 +315,9 @@ SPDX-License-Identifier: OSL-3.0
                 <item name="magelionAiSentinelAnalyze" xsi:type="object">MageLion\AiSentinel\Console\Command\AnalyzeCommand</item>
                 <item name="magelionAiSentinelAiAnalyze" xsi:type="object">MageLion\AiSentinel\Console\Command\AiAnalyzeCommand</item>
                 <item name="magelionAiSentinelFastlyCheck" xsi:type="object">MageLion\AiSentinel\Console\Command\FastlyCheckCommand</item>
+                <item name="magelionAiSentinelBlockCheck" xsi:type="object">MageLion\AiSentinel\Console\Command\BlockCheckCommand</item>
                 <item name="magelionAiSentinelBlock" xsi:type="object">MageLion\AiSentinel\Console\Command\BlockCommand</item>
+                <item name="magelionAiSentinelDoctor" xsi:type="object">MageLion\AiSentinel\Console\Command\DoctorCommand</item>
             </argument>
         </arguments>
     </type>

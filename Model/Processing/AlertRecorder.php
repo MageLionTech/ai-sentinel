@@ -55,6 +55,8 @@ class AlertRecorder
     }
 
     /**
+     * Records a normalized alert in a transaction, retrying on concurrent inserts.
+     *
      * @param NormalizedAlertInterface $alert
      * @param int $eventId
      * @return array{alert_id: int, outcome: string, new_subjects: int}
@@ -63,7 +65,7 @@ class AlertRecorder
     public function record(NormalizedAlertInterface $alert, int $eventId): array
     {
         $connection = $this->alertStorage->getConnection();
-        for ($attempt = 1; ; $attempt++) {
+        for ($attempt = 1;; $attempt++) {
             $connection->beginTransaction();
             try {
                 $result = $this->apply($alert, $eventId);
@@ -85,6 +87,8 @@ class AlertRecorder
     }
 
     /**
+     * Creates or updates the alert and adds its new subjects.
+     *
      * @param NormalizedAlertInterface $alert
      * @param int $eventId
      * @return array{alert_id: int, outcome: string, new_subjects: int}
@@ -177,6 +181,8 @@ class AlertRecorder
     }
 
     /**
+     * Returns the highest-priority trigger between the pending one and the outcome.
+     *
      * @param string|null $pending Trigger already waiting for the follow-up.
      * @param string $outcome
      * @return string|null
@@ -192,6 +198,8 @@ class AlertRecorder
     }
 
     /**
+     * Returns the alert changes to apply when its opening arrives after its closing.
+     *
      * @param array $existing
      * @param NormalizedAlertInterface $alert
      * @return array Only fills what the closed notification could not provide.
@@ -227,6 +235,8 @@ class AlertRecorder
     }
 
     /**
+     * Writes the audit log entry for the outcome of a recorded alert.
+     *
      * @param NormalizedAlertInterface $alert
      * @param array $result As returned by record().
      * @return void
