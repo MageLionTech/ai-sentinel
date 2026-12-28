@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<listing xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_configuration.xsd">
+    <argument name="data" xsi:type="array">
+        <item name="js_config" xsi:type="array">
+            <item name="provider" xsi:type="string">magelion_aisentinel_allowlist_listing.magelion_aisentinel_allowlist_listing_data_source</item>
+        </item>
+    </argument>
+    <settings>
+        <buttons>
+            <button name="sync">
+                <url path="*/*/sync"/>
+                <label translate="true">Check And Synchronize</label>
+                <aclResource>MageLion_AiSentinel::allowlist_manage</aclResource>
+            </button>
+        </buttons>
+        <spinner>magelion_aisentinel_allowlist_listing_columns</spinner>
+        <deps>
+            <dep>magelion_aisentinel_allowlist_listing.magelion_aisentinel_allowlist_listing_data_source</dep>
+        </deps>
+    </settings>
+    <dataSource name="magelion_aisentinel_allowlist_listing_data_source" component="Magento_Ui/js/grid/provider">
+        <settings>
+            <storageConfig>
+                <param name="indexField" xsi:type="string">allowlist_id</param>
+            </storageConfig>
+            <updateUrl path="mui/index/render"/>
+        </settings>
+        <aclResource>MageLion_AiSentinel::allowlist</aclResource>
+        <dataProvider class="Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider" name="magelion_aisentinel_allowlist_listing_data_source">
+            <settings>
+                <requestFieldName>id</requestFieldName>
+                <primaryFieldName>allowlist_id</primaryFieldName>
+            </settings>
+        </dataProvider>
+    </dataSource>
+    <listingToolbar name="listing_top">
+        <settings>
+            <sticky>true</sticky>
+        </settings>
+        <bookmark name="bookmarks"/>
+        <columnsControls name="columns_controls"/>
+        <filters name="listing_filters"/>
+        <massaction name="listing_massaction">
+            <action name="delete">
+                <settings>
+                    <confirm>
+                        <message translate="true">Remove the selected addresses from the allowlist? They can be blocked again.</message>
+                        <title translate="true">Remove</title>
+                    </confirm>
+                    <url path="magelion_aisentinel/allowlist/massDelete"/>
+                    <type>delete</type>
+                    <label translate="true">Remove</label>
+                </settings>
+            </action>
+        </massaction>
+        <paging name="listing_paging"/>
+    </listingToolbar>
+    <columns name="magelion_aisentinel_allowlist_listing_columns">
+        <selectionsColumn name="ids">
+            <settings>
+                <indexField>allowlist_id</indexField>
+            </settings>
+        </selectionsColumn>
+        <column name="allowlist_id">
+            <settings>
+                <filter>textRange</filter>
+                <label translate="true">ID</label>
+                <sorting>desc</sorting>
+            </settings>
+        </column>
+        <column name="cidr">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Address Or Range</label>
+            </settings>
+        </column>
+        <column name="comment">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Comment</label>
+            </settings>
+        </column>
+        <column name="sync_status" component="Magento_Ui/js/grid/columns/select">
+            <settings>
+                <filter>select</filter>
+                <options class="MageLion\AiSentinel\Ui\Component\Listing\Column\AllowlistSyncOptions"/>
+                <dataType>select</dataType>
+                <label translate="true">Published</label>
+            </settings>
+        </column>
+        <column name="backend">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Backend</label>
+            </settings>
+        </column>
+        <column name="expires_at" class="Magento\Ui\Component\Listing\Columns\Date" component="Magento_Ui/js/grid/columns/date">
+            <settings>
+                <filter>dateRange</filter>
+                <dataType>date</dataType>
+                <label translate="true">Expires At</label>
+            </settings>
+        </column>
+        <column name="created_by">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Added By</label>
+            </settings>
+        </column>
+        <column name="alert_id">
+            <settings>
+                <filter>textRange</filter>
+                <label translate="true">Alert ID</label>
+            </settings>
+        </column>
+        <column name="sync_error">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Error</label>
+            </settings>
+        </column>
+        <column name="created_at" class="Magento\Ui\Component\Listing\Columns\Date" component="Magento_Ui/js/grid/columns/date">
+            <settings>
+                <filter>dateRange</filter>
+                <dataType>date</dataType>
+                <label translate="true">Created At</label>
+            </settings>
+        </column>
+        <actionsColumn name="actions" class="MageLion\AiSentinel\Ui\Component\Listing\Column\AlertLinkActions">
+            <settings>
+                <indexField>allowlist_id</indexField>
+                <label translate="true">Actions</label>
+            </settings>
+        </actionsColumn>
+    </columns>
+</listing>

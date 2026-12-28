@@ -1,0 +1,68 @@
+<?php
+/**
+ * Copyright (c) 2026-present Rubén García Rodela
+ * Licensed under the Open Software License version 3.0
+ * SPDX-License-Identifier: OSL-3.0
+ */
+
+/**
+ * Allowlist page header: where entries are published and the add form.
+ *
+ * @var \Magento\Backend\Block\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \MageLion\AiSentinel\ViewModel\AllowlistPanel $viewModel
+ */
+$viewModel = $block->getData('view_model');
+$status = $viewModel->getStatus();
+$counts = $viewModel->getCounts();
+?>
+<div class="aisentinel-allowlist" style="margin-bottom: 2rem;">
+    <p><?= $escaper->escapeHtml(__(
+        // phpcs:ignore Generic.Files.LineLength.TooLong
+        'Addresses and ranges that are never blocked: the module refuses to block them (by hand or automatically) and removes their blocks when they are added.'
+    )) ?></p>
+    <p><strong><?= $escaper->escapeHtml(__('Block backend')) ?>:</strong> <?= $escaper->escapeHtml($status['backend'])
+    ?> &middot; <?= $escaper->escapeHtml($status['detail']) ?></p>
+    <?php if (!empty($counts['failed'])): ?>
+        <div class="message message-error"><?= $escaper->escapeHtml(__(
+            // phpcs:ignore Generic.Files.LineLength.TooLong
+            '%1 entries could not be published to the block backend: they are retried by the cron. See the "Error" column.',
+            $counts['failed']
+        )) ?></div>
+    <?php endif; ?>
+    <?php if ($status['legacy'] !== []): ?>
+        <div class="message message-warning"><?= $escaper->escapeHtml(__(
+            // phpcs:ignore Generic.Files.LineLength.TooLong
+            'The old "Never Block" setting still has values (%1), probably locked in app/etc/config.php or env.php or kept on upgrade because they are wider than the allowlist limits: they are honoured by the module but not published to the backend. Move them here (split wider ranges).',
+            implode(', ', $status['legacy'])
+        )) ?></div>
+    <?php endif; ?>
+    <?php if ($viewModel->canManage()): ?>
+        <form method="post" action="<?= $escaper->escapeUrl($viewModel->getSaveUrl()) ?>" class="admin__fieldset"
+              style="padding: 1rem; background: #f8f8f8; border: 1px solid #e3e3e3;">
+            <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
+            <label><?= $escaper->escapeHtml(__('IP or CIDR range')) ?>
+                <input type="text" name="address" class="admin__control-text" required maxlength="64"
+                       style="width: 14rem;" placeholder="203.0.113.10 / 203.0.113.0/24"/>
+            </label>
+            <label style="margin-left: 1rem;"><?= $escaper->escapeHtml(__('Comment')) ?>
+                <input type="text" name="comment" class="admin__control-text" maxlength="255" style="width: 20rem;"
+                       placeholder="<?= $escaper->escapeHtmlAttr(__('e.g. ERP integration')) ?>"/>
+            </label>
+            <label style="margin-left: 1rem;"><?= $escaper->escapeHtml(__('Duration')) ?>
+                <select name="ttl_days" class="admin__control-select">
+                    <?php foreach ($viewModel->getTtlOptions() as $days => $label): ?>
+                        <option value="<?= (int)$days ?>"><?= $escaper->escapeHtml($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <button type="submit" class="action-primary" style="margin-left: 1rem;"><?=
+                $escaper->escapeHtml(__('Add To Allowlist'))
+            ?></button>
+            <p style="margin-top: .5rem; color: #666;"><?= $escaper->escapeHtml(__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
+                'Ranges up to /16 (IPv4) or /32 (IPv6). An allowlisted address is never blocked, even if it attacks: add only addresses you trust.'
+            )) ?></p>
+        </form>
+    <?php endif; ?>
+</div>

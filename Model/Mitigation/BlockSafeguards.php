@@ -11,6 +11,7 @@ namespace MageLion\AiSentinel\Model\Mitigation;
 
 use MageLion\AiSentinel\Helper\Config;
 use MageLion\AiSentinel\Model\Network\CidrMatcher;
+use MageLion\AiSentinel\Model\Storage\AllowlistStorage;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\LocalizedException;
 
@@ -73,12 +74,27 @@ class BlockSafeguards
      * @param Config $config
      * @param CidrMatcher $cidrMatcher
      * @param ResourceConnection $resourceConnection
+     * @param AllowlistStorage $allowlistStorage
      */
     public function __construct(
         private readonly Config $config,
         private readonly CidrMatcher $cidrMatcher,
-        private readonly ResourceConnection $resourceConnection
+        private readonly ResourceConnection $resourceConnection,
+        private readonly AllowlistStorage $allowlistStorage
     ) {
+    }
+
+    /**
+     * Returns the addresses that are never blocked: the managed allowlist plus the legacy setting.
+     *
+     * @return string[]
+     */
+    public function getAllowlist(): array
+    {
+        return array_values(array_unique(array_merge(
+            $this->allowlistStorage->getCurrentCidrs(),
+            $this->config->getBlockAllowlist()
+        )));
     }
 
     /**
@@ -129,7 +145,7 @@ class BlockSafeguards
         if ($this->cidrMatcher->matchesAny($ip, self::INTERNAL_RANGES)) {
             throw new LocalizedException(__('%1 is a private or internal address: it is never blocked.', $ip));
         }
-        if ($this->cidrMatcher->matchesAny($ip, $this->config->getBlockAllowlist())) {
+        if ($this->cidrMatcher->matchesAny($ip, $this->getAllowlist())) {
             throw new LocalizedException(__('%1 is in the AI Sentinel allowlist: it is never blocked.', $ip));
         }
     }
@@ -146,7 +162,7 @@ class BlockSafeguards
         if ($this->cidrMatcher->overlapsAny($cidr, self::INTERNAL_RANGES)) {
             throw new LocalizedException(__('%1 contains private or internal addresses: it is never blocked.', $cidr));
         }
-        if ($this->cidrMatcher->overlapsAny($cidr, $this->config->getBlockAllowlist())) {
+        if ($this->cidrMatcher->overlapsAny($cidr, $this->getAllowlist())) {
             throw new LocalizedException(__(
                 '%1 contains an address of the AI Sentinel allowlist: it is never blocked.',
                 $cidr

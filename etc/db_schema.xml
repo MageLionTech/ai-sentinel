@@ -271,6 +271,74 @@ SPDX-License-Identifier: OSL-3.0
         </index>
     </table>
 
+    <!--
+        Addresses that are never blocked (ERP, offices, payment gateways, monitoring), managed from the admin.
+        The module refuses to block them and, when the block backend supports it, also publishes them to the
+        backend allowlist (Fastly allowlist ACL, nginx geo file, Cloudflare IP list): the table is the source
+        of truth and the cron keeps the backend in line with it.
+    -->
+    <table name="magelion_aisentinel_allowlist" resource="default" engine="innodb" comment="AI Sentinel Allowlist">
+        <column xsi:type="int" name="allowlist_id" unsigned="true" nullable="false" identity="true" comment="Allowlist ID"/>
+        <column xsi:type="varchar" name="cidr" length="64" nullable="false" comment="Allowed IP Or CIDR (Canonical)"/>
+        <column xsi:type="varchar" name="comment" length="255" nullable="true" comment="Why It Is Allowed"/>
+        <column xsi:type="int" name="alert_id" unsigned="true" nullable="true" comment="Alert It Was Added From"/>
+        <column xsi:type="timestamp" name="expires_at" on_update="false" nullable="true" comment="Expires At (UTC), Null = Never"/>
+        <column xsi:type="varchar" name="created_by" length="128" nullable="false" comment="admin:user / cli / system"/>
+        <column xsi:type="varchar" name="backend" length="32" nullable="true" comment="Block Backend It Was Published To"/>
+        <column xsi:type="varchar" name="container_id" length="512" nullable="true" comment="Backend List ID"/>
+        <column xsi:type="varchar" name="entry_id" length="256" nullable="true" comment="Backend Entry ID"/>
+        <column xsi:type="varchar" name="sync_status" length="16" nullable="false" default="pending"
+                comment="pending / synced / failed / local"/>
+        <column xsi:type="text" name="sync_error" nullable="true" comment="Last Publishing Error"/>
+        <column xsi:type="timestamp" name="synced_at" on_update="false" nullable="true" comment="Published At"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Created At"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Updated At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="allowlist_id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="MAGELION_AISENTINEL_ALLOWLIST_CIDR">
+            <column name="cidr"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="MAGELION_AISENTINEL_ALLOWLIST_ALERT_ID"
+                    table="magelion_aisentinel_allowlist" column="alert_id"
+                    referenceTable="magelion_aisentinel_alert" referenceColumn="alert_id" onDelete="SET NULL"/>
+        <index referenceId="MAGELION_AISENTINEL_ALLOWLIST_EXPIRES_AT" indexType="btree">
+            <column name="expires_at"/>
+        </index>
+    </table>
+
+    <!--
+        Path rules: requests whose path matches an active rule are answered 403 by the block backend (Fastly
+        dynamic VCL snippet, nginx map file, Cloudflare custom WAF rule). The whole active set is published at
+        once on every change; the cron republishes it when the backend drifted.
+    -->
+    <table name="magelion_aisentinel_path_rule" resource="default" engine="innodb" comment="AI Sentinel Path Rule">
+        <column xsi:type="int" name="rule_id" unsigned="true" nullable="false" identity="true" comment="Rule ID"/>
+        <column xsi:type="varchar" name="name" length="128" nullable="false" comment="Name"/>
+        <column xsi:type="varchar" name="match_type" length="16" nullable="false" default="exact"
+                comment="exact / prefix / regex"/>
+        <column xsi:type="varchar" name="pattern" length="1024" nullable="false" comment="Path, Prefix Or Regex"/>
+        <column xsi:type="varchar" name="exclude_pattern" length="1024" nullable="true"
+                comment="Regex Of Paths That Are Never Blocked By This Rule"/>
+        <column xsi:type="smallint" name="case_insensitive" unsigned="true" nullable="false" default="0"
+                comment="Ignore Case"/>
+        <column xsi:type="smallint" name="is_active" unsigned="true" nullable="false" default="1" comment="Active"/>
+        <column xsi:type="varchar" name="comment" length="512" nullable="true" comment="Comment"/>
+        <column xsi:type="varchar" name="updated_by" length="128" nullable="false" comment="admin:user / cli"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Created At"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP"
+                comment="Updated At"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="rule_id"/>
+        </constraint>
+        <index referenceId="MAGELION_AISENTINEL_PATH_RULE_IS_ACTIVE" indexType="btree">
+            <column name="is_active"/>
+        </index>
+    </table>
+
     <!-- Append-only: rows are only ever inserted, and removed by the retention cron. -->
     <table name="magelion_aisentinel_audit" resource="default" engine="innodb" comment="AI Sentinel Audit Log">
         <column xsi:type="int" name="audit_id" unsigned="true" nullable="false" identity="true" comment="Audit ID"/>

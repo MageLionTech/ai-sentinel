@@ -115,15 +115,23 @@ SPDX-License-Identifier: OSL-3.0
                 <default_ttl_hours>24</default_ttl_hours>
                 <max_ttl_days>90</max_ttl_days>
                 <recent_orders_days>90</recent_orders_days>
+                <path_rules_snippet>magelion_path_rules</path_rules_snippet>
             </fastly_block>
             <block_nginx>
                 <file>var/aisentinel/nginx-blocklist.conf</file>
+                <allowlist_file>var/aisentinel/nginx-allowlist.conf</allowlist_file>
+                <path_rules_file>var/aisentinel/nginx-path-rules.conf</path_rules_file>
                 <reload_max_delay>60</reload_max_delay>
             </block_nginx>
             <block_cloudflare>
                 <list_name>aisentinel_blocklist</list_name>
+                <allowlist_name>aisentinel_allowlist</allowlist_name>
                 <api_base_url>https://api.cloudflare.com/client/v4</api_base_url>
             </block_cloudflare>
+            <path_rules>
+                <enabled>0</enabled>
+                <exempt_allowlist>1</exempt_allowlist>
+            </path_rules>
             <autoblock>
                 <enabled>0</enabled>
                 <mode>dry_run</mode>

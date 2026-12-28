@@ -9,13 +9,17 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Model\Mitigation\Backend;
 
+use MageLion\AiSentinel\Api\AllowlistBackendInterface;
 use MageLion\AiSentinel\Api\BlockBackendInterface;
+use MageLion\AiSentinel\Api\PathRuleBackendInterface;
+use MageLion\AiSentinel\Exception\BlockBackendException;
 use MageLion\AiSentinel\Exception\FastlyException;
 use MageLion\AiSentinel\Helper\Config;
 use MageLion\AiSentinel\Model\Fastly\FastlyClient;
 use MageLion\AiSentinel\Model\Fastly\Preflight;
 use MageLion\AiSentinel\Model\Network\CidrMatcher;
 use MageLion\AiSentinel\Model\Storage\MitigationStorage;
+use MageLion\AiSentinel\Model\Storage\PathRuleStorage;
 use Magento\Framework\Exception\LocalizedException;
 
 /**
@@ -25,10 +29,15 @@ use Magento\Framework\Exception\LocalizedException;
  *    (target "fastly_dict"), the item value carries the mark.
  * Both are versionless: they apply in seconds, without a new service version. The preflight checks
  * that the active VCL reads them, and the Fastly allowlist ACL is honoured.
+ *
+ * Allowlist: entries go to the allowlist Edge ACL the blocking snippets already exclude.
+ * Path rules: the module writes the content of a dynamic VCL snippet (type recv) created once by hand.
  */
-class FastlyBackend implements BlockBackendInterface
+class FastlyBackend implements BlockBackendInterface, AllowlistBackendInterface, PathRuleBackendInterface
 {
     public const CODE = 'fastly';
+
+    private const HASH_PREFIX = '# aisentinel-hash: ';
 
     /**
      * @param Config $config
@@ -216,6 +225,208 @@ class FastlyBackend implements BlockBackendInterface
             ];
         }
         return $lists;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function checkAllowlist(): array
+    {
+        $name = $this->config->getFastlyAllowlistAcl();
+        if ($name === '') {
+            return ['ok' => false, 'name' => '-', 'id' => null, 'detail' => (string)__(
+                'No Fastly allowlist ACL is configured (Mitigation Guide > Fastly Allowlist Edge ACL).'
+            )];
+        }
+        if (!$this->client->isConfigured()) {
+            return ['ok' => false, 'name' => $name, 'id' => null, 'detail' => (string)__(
+                'The Fastly service id or API token is not configured.'
+            )];
+        }
+        $aclId = $this->client->findAclId($this->client->getActiveVersion(), $name);
+        return $aclId === null
+            ? ['ok' => false, 'name' => $name, 'id' => null, 'detail' => (string)__(
+                'The Edge ACL "%1" does not exist in the active version.',
+                $name
+            )]
+            : ['ok' => true, 'name' => $name, 'id' => $aclId, 'detail' => (string)__(
+                'The Edge ACL "%1" exists.',
+                $name
+            )];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function addAllowlistEntry(string $containerId, string $cidr, string $mark): string
+    {
+        [$ip, $prefix] = explode('/', $cidr) + [1 => null];
+        $single = $prefix === null || (int)$prefix === (str_contains($ip, ':') ? 128 : 32);
+        return $this->client->addAclEntry($containerId, $ip, $single ? null : (int)$prefix, $mark);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function removeAllowlistEntry(string $containerId, string $entryId): bool
+    {
+        return $this->client->deleteAclEntry($containerId, $entryId);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function listAllowlistEntries(string $containerId): array
+    {
+        $entries = [];
+        foreach ($this->client->listAclEntries($containerId) as $entry) {
+            if (empty($entry['negated'])) {
+                $entries[] = [
+                    'id' => (string)($entry['id'] ?? ''),
+                    'cidr' => $this->entryCidr($entry),
+                    'mark' => (string)($entry['comment'] ?? ''),
+                ];
+            }
+        }
+        return $entries;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function checkPathRules(): array
+    {
+        try {
+            $snippet = $this->findPathRulesSnippet();
+            $content = $this->client->getDynamicSnippetContent((string)$snippet['id']);
+        } catch (LocalizedException $exception) {
+            return ['ok' => false, 'detail' => $exception->getMessage(), 'published_hash' => null];
+        }
+        $hash = preg_match('/^' . preg_quote(self::HASH_PREFIX, '/') . '(\S+)/m', $content, $matches)
+            ? $matches[1]
+            : null;
+        return ['ok' => true, 'published_hash' => $hash, 'detail' => (string)__(
+            'The dynamic VCL snippet "%1" exists.',
+            $snippet['name']
+        )];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function validatePathRule(array $rule): void
+    {
+        foreach ([(string)$rule['pattern'], (string)($rule['exclude_pattern'] ?? '')] as $value) {
+            if (str_contains($value, '"}') || preg_match('/[\x00-\x1f\x7f]/', $value)) {
+                throw new LocalizedException(__(
+                    'Fastly path rules cannot contain line breaks, control characters or the sequence "}.'
+                ));
+            }
+        }
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function publishPathRules(array $rules, bool $exemptAllowlist, string $hash): void
+    {
+        $snippet = $this->findPathRulesSnippet();
+        $lines = [
+            self::HASH_PREFIX . $hash,
+            '# Managed by MageLion AI Sentinel (Path rules): changes made here are overwritten.',
+        ];
+        $conditions = [];
+        foreach ($rules as $rule) {
+            $this->validatePathRule($rule);
+            $lines[] = sprintf('# #%d %s', (int)$rule['rule_id'], $this->cleanComment((string)$rule['name']));
+            $conditions[] = $this->buildCondition($rule);
+        }
+        if ($conditions !== []) {
+            $guard = 'req.restarts == 0 && fastly.ff.visits_this_service == 0';
+            $allowlist = $this->config->getFastlyAllowlistAcl();
+            if ($exemptAllowlist && $allowlist !== '') {
+                $guard .= ' && !(client.ip ~ ' . $allowlist . ')';
+            }
+            $lines[] = 'if (' . $guard . ') {';
+            $lines[] = '  if (';
+            $lines[] = '    ' . implode("\n    || ", $conditions);
+            $lines[] = '  ) {';
+            $lines[] = '    error 403 "Forbidden";';
+            $lines[] = '  }';
+            $lines[] = '}';
+        }
+        $this->client->updateDynamicSnippet((string)$snippet['id'], implode("\n", $lines) . "\n");
+    }
+
+    /**
+     * Finds the dynamic snippet the path rules are written to.
+     *
+     * @return array The snippet.
+     * @throws LocalizedException When it does not exist or is not dynamic.
+     */
+    private function findPathRulesSnippet(): array
+    {
+        $name = $this->config->getFastlyPathRulesSnippet();
+        if (!$this->client->isConfigured()) {
+            throw new BlockBackendException(__('The Fastly service id or API token is not configured.'));
+        }
+        $snippet = $this->client->findSnippet($this->client->getActiveVersion(), $name);
+        if ($snippet === null) {
+            throw new BlockBackendException(__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
+                'The VCL snippet "%1" does not exist in the active version: create it once as a dynamic snippet of type "recv" (see docs/fastly/magelion_path_rules.vcl).',
+                $name
+            ));
+        }
+        if (empty($snippet['dynamic']) || (string)$snippet['dynamic'] === '0') {
+            throw new BlockBackendException(__(
+                'The VCL snippet "%1" is not dynamic: the module can only update dynamic snippets.',
+                $name
+            ));
+        }
+        return $snippet;
+    }
+
+    /**
+     * Builds the VCL condition of a path rule.
+     *
+     * @param array $rule
+     * @return string
+     */
+    private function buildCondition(array $rule): string
+    {
+        $insensitive = !empty($rule['case_insensitive']);
+        $pattern = (string)$rule['pattern'];
+        $path = $insensitive ? 'std.tolower(req.url.path)' : 'req.url.path';
+        $condition = match ((string)$rule['match_type']) {
+            PathRuleStorage::MATCH_EXACT => sprintf(
+                '%s == {"%s"}',
+                $path,
+                $insensitive ? mb_strtolower($pattern) : $pattern
+            ),
+            PathRuleStorage::MATCH_PREFIX => sprintf(
+                'std.prefixof(%s, {"%s"})',
+                $path,
+                $insensitive ? mb_strtolower($pattern) : $pattern
+            ),
+            default => sprintf('req.url.path ~ {"%s%s"}', $insensitive ? '(?i)' : '', $pattern),
+        };
+        $exclude = trim((string)($rule['exclude_pattern'] ?? ''));
+        if ($exclude !== '') {
+            $condition .= sprintf(' && req.url.path !~ {"%s%s"}', $insensitive ? '(?i)' : '', $exclude);
+        }
+        return '(' . $condition . ')';
+    }
+
+    /**
+     * Makes a rule name safe for a VCL comment line.
+     *
+     * @param string $comment
+     * @return string
+     */
+    private function cleanComment(string $comment): string
+    {
+        return trim((string)preg_replace('/[\x00-\x1f\x7f]+/', ' ', $comment));
     }
 
     /**

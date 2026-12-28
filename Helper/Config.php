@@ -60,7 +60,12 @@ class Config
     private const XML_PATH_BLOCK_PREFIX = 'magelion_aisentinel/fastly_block/';
     private const XML_PATH_BLOCK_NGINX_PREFIX = 'magelion_aisentinel/block_nginx/';
     private const XML_PATH_BLOCK_CLOUDFLARE_PREFIX = 'magelion_aisentinel/block_cloudflare/';
+    private const XML_PATH_PATH_RULES_PREFIX = 'magelion_aisentinel/path_rules/';
     private const DEFAULT_NGINX_BLOCKLIST_FILE = 'var/aisentinel/nginx-blocklist.conf';
+    private const DEFAULT_NGINX_ALLOWLIST_FILE = 'var/aisentinel/nginx-allowlist.conf';
+    private const DEFAULT_NGINX_PATH_RULES_FILE = 'var/aisentinel/nginx-path-rules.conf';
+    private const DEFAULT_CLOUDFLARE_ALLOWLIST = 'aisentinel_allowlist';
+    private const DEFAULT_FASTLY_PATH_RULES_SNIPPET = 'magelion_path_rules';
     private const DEFAULT_CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
     private const DEFAULT_CLOUDFLARE_LIST = 'aisentinel_blocklist';
     private const XML_PATH_AUTOBLOCK_PREFIX = 'magelion_aisentinel/autoblock/';
@@ -792,12 +797,27 @@ class Config
      */
     public function getNginxBlocklistFile(): string
     {
-        $path = trim((string)$this->scopeConfig->getValue(self::XML_PATH_BLOCK_NGINX_PREFIX . 'file'))
-            ?: self::DEFAULT_NGINX_BLOCKLIST_FILE;
-        if (!str_ends_with($path, '.conf') || str_contains($path, '..') || str_contains($path, "\0")) {
-            return '';
-        }
-        return str_starts_with($path, '/') ? $path : $this->directoryList->getRoot() . '/' . $path;
+        return $this->resolveNginxFile('file', self::DEFAULT_NGINX_BLOCKLIST_FILE);
+    }
+
+    /**
+     * Returns the validated absolute path of the nginx allowlist file.
+     *
+     * @return string Absolute path of the "geo" file of allowlisted addresses; empty if the path is not valid.
+     */
+    public function getNginxAllowlistFile(): string
+    {
+        return $this->resolveNginxFile('allowlist_file', self::DEFAULT_NGINX_ALLOWLIST_FILE);
+    }
+
+    /**
+     * Returns the validated absolute path of the nginx path rules file.
+     *
+     * @return string Absolute path of the "map" file of path rules; empty if the path is not valid.
+     */
+    public function getNginxPathRulesFile(): string
+    {
+        return $this->resolveNginxFile('path_rules_file', self::DEFAULT_NGINX_PATH_RULES_FILE);
     }
 
     /**
@@ -850,6 +870,47 @@ class Config
     public function getCloudflareListName(): string
     {
         return $this->cloudflareValue('list_name') ?: self::DEFAULT_CLOUDFLARE_LIST;
+    }
+
+    /**
+     * Returns the name of the Cloudflare IP list used as allowlist.
+     *
+     * @return string Account IP list of addresses that the module's WAF rules never block.
+     */
+    public function getCloudflareAllowlistName(): string
+    {
+        return $this->cloudflareValue('allowlist_name') ?: self::DEFAULT_CLOUDFLARE_ALLOWLIST;
+    }
+
+    /**
+     * Returns the name of the Fastly dynamic VCL snippet where path rules are published.
+     *
+     * @return string
+     */
+    public function getFastlyPathRulesSnippet(): string
+    {
+        return $this->blockValue('path_rules_snippet') ?: self::DEFAULT_FASTLY_PATH_RULES_SNIPPET;
+    }
+
+    /**
+     * Checks whether path rules are published to the block backend.
+     *
+     * @return bool
+     */
+    public function isPathRulesEnabled(): bool
+    {
+        return $this->isBlockEnabled()
+            && $this->scopeConfig->isSetFlag(self::XML_PATH_PATH_RULES_PREFIX . 'enabled');
+    }
+
+    /**
+     * Checks whether allowlisted addresses skip the path rules.
+     *
+     * @return bool
+     */
+    public function isPathRulesAllowlistExempt(): bool
+    {
+        return $this->scopeConfig->isSetFlag(self::XML_PATH_PATH_RULES_PREFIX . 'exempt_allowlist');
     }
 
     /**
@@ -950,7 +1011,10 @@ class Config
     }
 
     /**
-     * Returns the addresses that are never blocked.
+     * Returns the addresses of the legacy "Never Block" setting.
+     *
+     * The setting was replaced by the managed allowlist (its values are migrated when the module is upgraded);
+     * a value still set in app/etc/config.php or env.php is honoured, and reported by the doctor.
      *
      * @return string[] Addresses / CIDR ranges that must never be blocked.
      */
@@ -1157,6 +1221,22 @@ class Config
     private function usesOwnFastlyCredentials(): bool
     {
         return $this->blockValue('credentials_source') === self::CREDENTIALS_OWN;
+    }
+
+    /**
+     * Resolves and validates a file setting of the nginx group.
+     *
+     * @param string $field
+     * @param string $default
+     * @return string Absolute path; empty if the configured path is not valid.
+     */
+    private function resolveNginxFile(string $field, string $default): string
+    {
+        $path = trim((string)$this->scopeConfig->getValue(self::XML_PATH_BLOCK_NGINX_PREFIX . $field)) ?: $default;
+        if (!str_ends_with($path, '.conf') || str_contains($path, '..') || str_contains($path, "\0")) {
+            return '';
+        }
+        return str_starts_with($path, '/') ? $path : $this->directoryList->getRoot() . '/' . $path;
     }
 
     /**

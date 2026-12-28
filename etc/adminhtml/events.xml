@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+Copyright (c) 2026-present Rubén García Rodela
+Licensed under the Open Software License version 3.0
+SPDX-License-Identifier: OSL-3.0
+-->
+
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="admin_system_config_changed_section_magelion_aisentinel">
+        <observer name="magelion_aisentinel_publish_after_config_save"
+                  instance="MageLion\AiSentinel\Observer\PublishAfterConfigSave"/>
+    </event>
+</config>

@@ -85,7 +85,10 @@ The details of each part and its configuration are in [docs/INSTALLATION.md](doc
 - **Alerts**: grid with level, AI verdict and status. The detail page shows the normalized data, the subjects with
   their level and the automatic decision, the rule findings, the AI analyses (model comparison), the mitigation
   guide with the block buttons, the context and each raw submission.
-- **Received events**, **Edge blocks** (history, unblocking and backend check) and **Audit**.
+- **Received events**, **Edge blocks** (history, unblocking, unblock-and-allowlist and backend check) and **Audit**.
+- **Allowlist** (addresses never blocked, published to the backend) and **Path Rules** (blocking by URL path in
+  the backend: `.env`, backups, WordPress probes...). See [Allowlist](docs/INSTALLATION.md#allowlist) and
+  [Path rules](docs/INSTALLATION.md#path-rules).
 - **Configuration**: *Stores → Configuration → MAGELION EXTENSIONS → AI Sentinel* (global scope only).
 
 ![AI Sentinel alerts grid](docs/img/admin-alerts.png)
@@ -99,13 +102,17 @@ The details of each part and its configuration are in [docs/INSTALLATION.md](doc
 | `magelion:aisentinel:replay [--source=newrelic] [--sync] <files...>` | Ingests stored payloads as if the source had sent them (tests) |
 | `magelion:aisentinel:analyze [--all] [ids...]` | Recalculates the levels with the current rules (never sends emails) |
 | `magelion:aisentinel:ai-analyze <ids...> [--model=...] [--ignore-budget] [--details] [--show-prompt]` | AI analysis now, model comparison or view the exact prompt |
-| `magelion:aisentinel:doctor [--format=json] [--offline]` | Checks, read-only, the environment: platform, sources, AI, edge platform and block backend, automatic blocking, cron and email (non-zero exit code if something fails) |
+| `magelion:aisentinel:doctor [--format=json] [--offline]` | Checks, read-only, the environment: platform, sources, AI, edge platform and block backend, automatic blocking, allowlist and path rules, cron and email (non-zero exit code if something fails) |
 | `magelion:aisentinel:block:check [--backend=<code>]` | Checks, read-only, that the block backend is ready (`fastly:check`, Fastly only, is kept) |
 | `magelion:aisentinel:block <ip> \| --rule=<type>:<value> \| --unblock=<id>` | Blocks or unblocks on the active backend with the same checks as the admin |
+| `magelion:aisentinel:allowlist [list\|add\|remove\|sync] [<ip\|cidr\|id>] [--comment=...] [--days=N]` | Manages the allowlist and synchronizes it with the backend |
+| `magelion:aisentinel:path-rules [list\|add\|delete\|enable\|disable\|publish\|test] [...]` | Manages, publishes and tests the path rules |
 
 **Crons** (group `default`): `magelion_aisentinel_process_pending` (every 5 min, rescue of events and follow-ups),
 `magelion_aisentinel_send_digest` (digest, according to configuration), `magelion_aisentinel_expire_blocks` (every
-5 min), `magelion_aisentinel_reconcile_blocks` (hourly) and `magelion_aisentinel_cleanup` (daily, retention).
+5 min), `magelion_aisentinel_reconcile_blocks` (hourly), `magelion_aisentinel_sync_allowlist` and
+`magelion_aisentinel_publish_path_rules` (every 10 min, only if the backend differs) and `magelion_aisentinel_cleanup`
+(daily, retention).
 
 **Queue**: `magelion.aisentinel.event.process` (connection `db`). **Log**: `var/log/aisentinel.log`.
 

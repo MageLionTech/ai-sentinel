@@ -77,6 +77,8 @@ without processing twice.
 | `magelion_aisentinel_ai_analysis`   | Each AI analysis attempt: model, prompt, input hash, validated result, tokens and latency                                     |
 | `magelion_aisentinel_mitigation`    | Edge blocks (real and simulated): value, type, expiry, origin and remote entry                                                |
 | `magelion_aisentinel_audit`         | Admin, CLI and automatic actions                                                                                              |
+| `magelion_aisentinel_allowlist`     | Allowlist: address or CIDR, comment, expiry, backend where it is published, remote entry and sync status                      |
+| `magelion_aisentinel_path_rule`     | Path rules: name, match type, pattern, exception, case sensitivity, active flag and sort order                                |
 
 The levels are integers (`Model\Analysis\Severity`): `0` info, `1` low, `2` medium, `3` high, `4` critical and `-1`
 disabled.
@@ -340,6 +342,25 @@ the report: a class implementing `Api\EnvironmentCheckInterface` (`run(bool $net
 `Model\Doctor\CheckResult` lines with status `ok`, `info`, `warn`, `fail` or `unsupported`; read-only, and no
 network calls when `$network` is false) registered in the `checks` argument of `Model\Doctor\CheckPool`.
 
+### Optional: allowlist and path rules
+
+A backend can also implement two optional interfaces; without them the module still honors its own allowlist and
+the admin says the backend does not support path rules:
+
+- **`Api\AllowlistBackendInterface`**: `checkAllowlist()` (list ready and its id), `addAllowlistEntry($containerId, $cidr,
+  $mark)`, `removeAllowlistEntry($containerId, $entryId)` and `listAllowlistEntries($containerId)`. The mark is
+  `aisentinel-allow:<id> ...`; `Model\Allowlist\AllowlistManager` (and its cron) only touch entries with that
+  mark, so entries added by hand are kept.
+- **`Api\PathRuleBackendInterface`**: `checkPathRules()` (ready, plus the `published_hash` read back from the
+  backend, `null` if nothing is published), `validatePathRule()` (reject what the backend cannot express, e.g.
+  lookarounds on Cloudflare) and `publishPathRules(array $rules, bool $exemptAllowlist, string $hash)` (replaces
+  the **whole** set, idempotent; an empty set clears it, which is what happens when the backend changes).
+  `Model\PathRule\PathRuleValidator` already rejects invalid regular expressions and rules that would block vital
+  store paths before the backend sees them.
+
+The three built-in backends are the examples (ACL + dynamic VCL snippet; `geo` + `map` files; IP list + custom WAF
+rule).
+
 ## Adding an automatic block verifier
 
 A verifier confirms, through a channel independent of the webhook, that an IP's traffic really exists before
@@ -422,6 +443,10 @@ imitates their response (e.g. a PHP script with `php -S` inside the container):
 | Elasticsearch   | _Automatic Blocking: Verification In Elasticsearch / OpenSearch → Cluster URL_ |
 | NerdGraph       | _New Relic verification → NerdGraph URL Override_    |
 | AI provider     | _AI analysis → Base URL_                             |
+
+The local mock used for this module answers Fastly (ACL, dictionary, dynamic snippet) and Cloudflare (IP lists,
+bulk operations, rulesets) calls; its failure switches (e.g. `fastly_snippet`, `cf_allow_list`, `cf_waf_allow`)
+simulate a missing snippet, list or permission.
 
 This is how the preflight check, blocking and unblocking, expiry, reconciliation, the verifier's fail-closed
 behavior and invalid or truncated AI responses are tested without touching real services. For emails, use a local

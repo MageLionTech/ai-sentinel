@@ -153,10 +153,7 @@ class CloudflareClient
     public function getCustomFirewallRules(string $zoneId): array
     {
         try {
-            $answer = $this->request(
-                'GET',
-                sprintf('zones/%s/rulesets/phases/http_request_firewall_custom/entrypoint', rawurlencode($zoneId))
-            );
+            $answer = $this->request('GET', $this->customEntrypointPath($zoneId));
         } catch (BlockBackendException $exception) {
             if ($exception->getHttpStatus() === 404) {
                 return [];
@@ -164,6 +161,105 @@ class CloudflareClient
             throw $exception;
         }
         return array_values(array_filter((array)($answer['result']['rules'] ?? []), 'is_array'));
+    }
+
+    /**
+     * Returns the zone custom WAF ruleset (entry point of the phase).
+     *
+     * @param string $zoneId
+     * @return array|null Ruleset (id, rules...), or null if the zone has none yet.
+     * @throws BlockBackendException
+     */
+    public function getCustomRuleset(string $zoneId): ?array
+    {
+        try {
+            $answer = $this->request('GET', $this->customEntrypointPath($zoneId));
+        } catch (BlockBackendException $exception) {
+            if ($exception->getHttpStatus() === 404) {
+                return null;
+            }
+            throw $exception;
+        }
+        return is_array($answer['result']) ? $answer['result'] : null;
+    }
+
+    /**
+     * Creates the zone custom WAF ruleset with one rule (only when the zone has none).
+     *
+     * @param string $zoneId
+     * @param array $rule
+     * @return void
+     * @throws BlockBackendException
+     */
+    public function createCustomRuleset(string $zoneId, array $rule): void
+    {
+        $this->request('PUT', $this->customEntrypointPath($zoneId), [], ['rules' => [$rule]]);
+    }
+
+    /**
+     * Adds a rule at the end of a zone ruleset.
+     *
+     * @param string $zoneId
+     * @param string $rulesetId
+     * @param array $rule
+     * @return void
+     * @throws BlockBackendException
+     */
+    public function addRulesetRule(string $zoneId, string $rulesetId, array $rule): void
+    {
+        $this->request('POST', $this->rulesetPath($zoneId, $rulesetId) . '/rules', [], $rule);
+    }
+
+    /**
+     * Updates a rule of a zone ruleset.
+     *
+     * @param string $zoneId
+     * @param string $rulesetId
+     * @param string $ruleId
+     * @param array $rule
+     * @return void
+     * @throws BlockBackendException
+     */
+    public function updateRulesetRule(string $zoneId, string $rulesetId, string $ruleId, array $rule): void
+    {
+        $this->request('PATCH', $this->rulesetPath($zoneId, $rulesetId) . '/rules/' . rawurlencode($ruleId), [], $rule);
+    }
+
+    /**
+     * Deletes a rule of a zone ruleset.
+     *
+     * @param string $zoneId
+     * @param string $rulesetId
+     * @param string $ruleId
+     * @return void
+     * @throws BlockBackendException
+     */
+    public function deleteRulesetRule(string $zoneId, string $rulesetId, string $ruleId): void
+    {
+        $this->request('DELETE', $this->rulesetPath($zoneId, $rulesetId) . '/rules/' . rawurlencode($ruleId));
+    }
+
+    /**
+     * Builds the path of the zone custom WAF entry point.
+     *
+     * @param string $zoneId
+     * @return string
+     */
+    private function customEntrypointPath(string $zoneId): string
+    {
+        return sprintf('zones/%s/rulesets/phases/http_request_firewall_custom/entrypoint', rawurlencode($zoneId));
+    }
+
+    /**
+     * Builds the path of a zone ruleset.
+     *
+     * @param string $zoneId
+     * @param string $rulesetId
+     * @return string
+     */
+    private function rulesetPath(string $zoneId, string $rulesetId): string
+    {
+        return sprintf('zones/%s/rulesets/%s', rawurlencode($zoneId), rawurlencode($rulesetId));
     }
 
     /**

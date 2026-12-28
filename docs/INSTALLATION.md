@@ -92,11 +92,15 @@ calls to the AI provider and the CDN; `--format=json` for scripts and monitoring
 | Mitigation guide | Review blocks after (days) | 30 |
 | Mitigation guide | Fastly ACLs and dictionary, nginx file, Varnish ACL, AWS IP set, "other" notes | `magelion_blocklist`, `magelion_allowlist`, `magelion_block_rules`... |
 | One-click blocking | Enabled / block backend (`fastly`, `nginx`, `cloudflare` or one from an extension module) | No / `fastly` |
-| One-click blocking | Default / maximum duration, never block, warn of recent orders | 24 h / 90 days / — / 90 |
+| One-click blocking | Default / maximum duration, warn of recent orders | 24 h / 90 days / 90 |
 | Fastly blocking | Credentials (`Fastly_Cdn`'s or own: service and encrypted token) | `Fastly_Cdn`'s |
 | Fastly blocking | API URL (only for a test double) | `https://api.fastly.com` |
+| Fastly blocking | Path rules VCL snippet (dynamic) | `magelion_path_rules` |
 | nginx blocking | Blocklist file / maximum reload delay (s) | `var/aisentinel/nginx-blocklist.conf` / 60 |
+| nginx blocking | Allowlist file / path rules file | `var/aisentinel/nginx-allowlist.conf` / `var/aisentinel/nginx-path-rules.conf` |
 | Cloudflare blocking | Account ID, zone ID, API token (encrypted), list name, API URL | —, —, —, `aisentinel_blocklist`, `https://api.cloudflare.com/client/v4` |
+| Cloudflare blocking | Allowlist IP list name | `aisentinel_allowlist` |
+| Path rules | Enabled / allowlisted addresses skip path rules | No / Yes |
 | Automatic blocking | Enabled / mode | No / dry-run |
 | Automatic blocking | Minimum IP severity / minimum AI confidence | critical / 0.9 |
 | Automatic blocking | Require the AI to recommend blocking | No |
@@ -410,7 +414,7 @@ configured platform: **block the IP**, **block the user agent**, **block the pro
 ## One-click blocking: backends
 
 One-click, CLI and automatic blocking execute the block on the **block backend** chosen in
-_Blocking (One Click) → Block Backend_. The safeguards (private ranges, _Never block_, recent orders, browser user
+_Blocking (One Click) → Block Backend_. The safeguards (private ranges, the [allowlist](#allowlist), recent orders, browser user
 agents, vital paths...), expiry, reconciliation, history and audit are shared; each backend only writes and deletes
 its own entries and checks that they are really applied.
 
@@ -419,6 +423,10 @@ its own entries and checks that they are really applied.
 | `fastly`     | Edge ACL `magelion_blocklist`               | Edge Dictionary `magelion_block_rules`     | At the edge, before the cache                                  | Seconds           |
 | `nginx`      | `geo` file included by nginx                | No                                         | In nginx: not what a cache in front serves (Varnish, CDN)      | The reload (≈2 s) |
 | `cloudflare` | Account IP list + WAF rule                  | No                                         | At the edge, before the cache                                  | Seconds           |
+
+The three backends also support the [allowlist](#allowlist) (Fastly ACL `magelion_allowlist`, nginx `geo` file,
+Cloudflare IP list) and the [path rules](#path-rules) (Fastly dynamic VCL snippet, nginx `map` file, Cloudflare
+custom WAF rule).
 
 - **Check**: `bin/magento magelion:aisentinel:block:check [--backend=<code>]` (read-only) says whether the backend
   is ready for IPs and for rules. In the admin, _Edge blocks → Check now_ (the button
@@ -445,6 +453,9 @@ the Fastly dashboard), with the names configured in the mitigation guide:
 4. VCL snippets of type `recv`, included in the module:
     - [`docs/fastly/magelion_ip_blocklist.vcl`](fastly/magelion_ip_blocklist.vcl): blocks the IPs in the ACL.
     - [`docs/fastly/magelion_block_rules.vcl`](fastly/magelion_block_rules.vcl): blocks the rules in the dictionary.
+5. Only for [path rules](#path-rules): a **dynamic** VCL snippet of type `recv` named **`magelion_path_rules`**
+   with the placeholder content of [`docs/fastly/magelion_path_rules.vcl`](fastly/magelion_path_rules.vcl). The
+   module rewrites its content (no new version).
 
 Creating ACLs, dictionaries and snippets generates and activates a new version of the service: **test first on
 a staging service**. Afterwards, adding or removing entries from the ACLs and the dictionary does not create a
@@ -475,7 +486,7 @@ What is checked before each block, whether requested by the admin, the CLI or au
 | Credentials, active version, that the ACL (or dictionary) exists and that **the active VCL uses it** | The button is not offered and nothing is blocked: an entry that no VCL reads blocks nothing. IPs and rules are checked separately |
 | Only an IP (`/32`, `/128`) or an IPv6 `/64` | Rejected |
 | Private and internal ranges | Always rejected |
-| The module's _Never block_ list and Fastly's allowlist ACL | Always rejected |
+| The module's [allowlist](#allowlist) and Fastly's allowlist ACL | Always rejected |
 | Orders from that IP in the last N days | Requires explicit confirmation |
 | Browser tokens (`mozilla`, `chrome`...) or vital store paths (`/checkout`, `/customer`, `/rest`...) | Always rejected |
 | Search engines and preview bots, exact browser user agent, TLS fingerprints | Requires explicit confirmation |
@@ -516,20 +527,38 @@ IPs only: rules (user agent, path...) require logic in nginx that cannot be writ
         default 0;
         include /var/www/html/var/aisentinel/nginx-blocklist*.conf;
     }
+    # Allowlist and path rules (1 = allowlisted addresses skip the rule, 2 = applies to everyone).
+    geo $remote_addr $aisentinel_allowed {
+        default 0;
+        include /var/www/html/var/aisentinel/nginx-allowlist*.conf;
+    }
+    map $uri $aisentinel_path_blocked {
+        default 0;
+        include /var/www/html/var/aisentinel/nginx-path-rules*.conf;
+    }
+    map "$aisentinel_allowed:$aisentinel_blocked:$aisentinel_path_blocked" $aisentinel_deny {
+        default 0;
+        "~^0:1:" 1;     # blocked IP, not allowlisted
+        "~^0:0:1$" 1;   # path rule, not allowlisted
+        "~:2$" 1;       # path rule that applies to everyone
+    }
     ```
    and in the `server`, before the `location` blocks:
     ```nginx
-    if ($aisentinel_blocked) { return 403 "Blocked by AI Sentinel\n"; }
+    if ($aisentinel_deny) { return 403 "Blocked by AI Sentinel\n"; }
     ```
+   (With only IP blocks, `geo $aisentinel_blocked` and `if ($aisentinel_blocked)` are enough.)
    The `*` wildcard lets nginx start even if the file does not exist yet. A `return` with a body does not go
    through `error_page` (Magento would redirect it to PHP). **Without `real_ip`, behind a proxy `$remote_addr` is
    the proxy** and nothing would be blocked (or everyone would be).
-3. **Reload**: something has to reload nginx when the file changes and, if the configuration is valid, touch
-   `<file>.applied` (that is how the module knows nginx loaded the list). For example, a process next to nginx:
+3. **Reload**: something has to reload nginx when one of the files changes and, if the configuration is valid,
+   touch `<file>.applied` for each one (that is how the module knows nginx loaded it). For example, a process next
+   to nginx:
     ```sh
     while sleep 2; do
-      s=$(stat -c '%i %Y %s' "$F" 2>/dev/null)
-      [ "$s" != "$last" ] && nginx -t -q && nginx -s reload && touch "$F.applied" && last=$s
+      s=$(stat -c '%n %i %Y %s' /var/www/html/var/aisentinel/nginx-*.conf 2>/dev/null)
+      [ "$s" != "$last" ] && nginx -t -q && nginx -s reload \
+        && for f in /var/www/html/var/aisentinel/nginx-*.conf; do touch "$f.applied"; done && last=$s
     done
     ```
    or a `systemd.path` / `incron` unit that runs `nginx -t && systemctl reload nginx && touch <file>.applied`. If
@@ -559,6 +588,86 @@ agent or path are left to the mitigation guide).
 The entries carry the `aisentinel:<id>` mark in the comment; the other entries in the list are never touched.
 Cloudflare applies list changes asynchronously: the module waits for the operation to finish before considering it
 done.
+
+For the [allowlist](#allowlist), create a second IP list (by default `aisentinel_allowlist`) and add
+`and not ip.src in $aisentinel_allowlist` to the blocking rule (`block:check` and the doctor warn if it is
+missing). For [path rules](#path-rules) the token also needs **Zone → Zone WAF: Edit**: the module creates and
+updates its own custom rule (`ref` `aisentinel_path_rules`) and never touches the others. Regular-expression rules
+use the `matches` operator, which Cloudflare only offers on paid plans (Business and Enterprise; Pro with limits),
+and its regex engine has no lookarounds nor backreferences (the module refuses those rules with Cloudflare).
+
+## Allowlist
+
+_AI Sentinel → Allowlist_: addresses and ranges (up to `/16` in IPv4 and `/32` in IPv6) that are **never blocked**:
+ERP, offices, payment gateways, monitoring. It replaces the old _Never block_ setting: on upgrade its values are
+moved to the table, except ranges wider than those limits, which stay in the old setting (still honoured by the
+module but not published) until split into narrower ranges and added here.
+
+- **Add**: from the grid, from the alert record (_Allowlist_ in the block panel: "Add 1.2.3.4 to the allowlist",
+  with an optional duration), from _Edge blocks_ (mass action _Unblock And Allowlist_) or with
+  `bin/magento magelion:aisentinel:allowlist add <ip|cidr> --comment="ERP" [--days=30]`.
+- **When added**: its active blocks (and those of addresses inside the range) are removed in every backend, the
+  module refuses to block it (by hand, CLI or automatically: the alert says _skipped, it is in the allowlist_) and
+  it is **published to the active backend** so the edge never blocks it either, even with entries added by other
+  tools: Fastly ACL `magelion_allowlist`, nginx `geo` file `nginx-allowlist.conf` (`$aisentinel_allowed`),
+  Cloudflare IP list `aisentinel_allowlist`. With a backend without allowlist support (or blocking disabled) it is
+  only honoured by the module: the panel says so.
+- **The table is the source of truth**: the cron (every 10 min) and _Check And Synchronize_ republish what is
+  missing, remove leftovers with the `aisentinel-allow:<id>` mark, move the entries when the backend changes and
+  remove the expired ones. Entries without that mark (added by hand) are never touched.
+- **Caution**: an allowlisted address is never blocked, even if it attacks. Add only addresses you trust and prefer
+  a duration for temporary cases.
+- CLI: `bin/magento magelion:aisentinel:allowlist [list|add|remove|sync]`.
+
+## Path rules
+
+_AI Sentinel → Path Rules_ (enable it in _Path Rules → Enabled_): blocks requests by URL path **in the block
+backend**, before they reach Magento. Typical use: probes for `.env`, `.git`, backups, `wp-login.php`,
+`phpinfo.php`... that otherwise are uncached 404s that go through PHP (the same thing the VCLs written by hand do
+in many projects).
+
+| Field | Meaning |
+| ----- | ------- |
+| Match | **Exact path**, **Starts with** (prefix) or **Regular expression** (PCRE; with Cloudflare, its Rust syntax) |
+| Path or pattern | Matched against the path, without query string (`/.env`, `/wp-`, `\.(sql\|bak\|tar\.gz)$`) |
+| Except | Optional regular expression of paths never blocked by the rule (e.g. `^/\.well-known/` for hidden files) |
+| Ignore case | Yes by default |
+| Active | Only the active rules are published |
+
+- **Published as a whole** after every change (_Save And Publish_, mass actions, _Publish Now_, saving the
+  configuration) and by the cron every 10 min if the backend differs: Fastly writes the dynamic snippet
+  `magelion_path_rules`, nginx the `map` file `nginx-path-rules.conf` (`$aisentinel_path_blocked`), Cloudflare its
+  custom WAF rule. Each publication carries a fingerprint (`aisentinel-hash`) and the panel shows whether the
+  backend has the latest one. When the backend changes, the rules are removed from the previous one.
+- **Safeguards**: rules that would block the store (home, checkout, customer, cart, REST and GraphQL, static and
+  media files, the admin path) are refused, as are invalid expressions or expressions the backend cannot apply.
+- **Allowlist**: with _Allowlisted Addresses Skip Path Rules = Yes_ (default), the ERP or the office can still
+  reach those paths; with _No_ they apply to everyone.
+- Requires _Blocking (One Click) = Yes_ and a backend with support (the three included). Status in
+  `block:check` and in the doctor (_Allowlist and path rules_).
+- CLI:
+    ```bash
+    bin/magento magelion:aisentinel:path-rules list
+    bin/magento magelion:aisentinel:path-rules add /.env --name="Environment files"
+    bin/magento magelion:aisentinel:path-rules add '\.(sql|bak|tar\.gz|zip)$' --type=regex --name="Backups"
+    bin/magento magelion:aisentinel:path-rules add /wp- --name="WordPress" --except='^/wp-json/my-module'
+    bin/magento magelion:aisentinel:path-rules test /wp-login.php
+    bin/magento magelion:aisentinel:path-rules [enable|disable|delete] <id>
+    bin/magento magelion:aisentinel:path-rules publish
+    ```
+
+Suggested starting rules (review them against the store's real URLs first, with `path-rules test`):
+
+| Name | Match | Pattern | Except |
+| ---- | ----- | ------- | ------ |
+| Hidden files | Regular expression | `/\.(?!well-known/)` | — |
+| Backups and dumps | Regular expression | `\.(sql\|bak\|old\|orig\|swp\|tar\|tar\.gz\|tgz\|zip\|7z\|rar)$` | — |
+| WordPress probes | Starts with | `/wp-` | — |
+| `phpinfo` and shells | Regular expression | `/(phpinfo\|info\|test\|shell\|adminer)\.php$` | — |
+| PHP files outside Magento | Regular expression | `\.php$` | `^/(index\|get\|static\|health_check)\.php$` |
+
+The first one uses a lookahead (not valid in Cloudflare: use _Starts with_ `/.` with _Except_ `^/\.well-known/`
+instead). Check the last one carefully: some extensions and payment gateways call other PHP files.
 
 ## Automatic blocking
 
