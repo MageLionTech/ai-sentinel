@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Console\Command;
 
+use MageLion\AiSentinel\Api\AllowlistBackendInterface;
+use MageLion\AiSentinel\Api\PathRuleBackendInterface;
 use MageLion\AiSentinel\Model\Mitigation\Backend\BlockBackendPool;
 use Magento\Framework\Console\Cli;
 use Magento\Framework\Exception\LocalizedException;
@@ -71,7 +73,9 @@ class BlockCheckCommand extends Command
         foreach ($result['checks'] as $check) {
             $output->writeln(sprintf(
                 '%s %s: %s',
-                $check['ok'] ? '<info>OK</info>  ' : '<error>FAIL</error>',
+                $check['ok'] ? '<info>OK</info>  ' : (($check['scope'] ?? '') === 'allowlist'
+                    ? '<comment>WARN</comment>'
+                    : '<error>FAIL</error>'),
                 $check['label'],
                 $check['detail']
             ));
@@ -86,6 +90,41 @@ class BlockCheckCommand extends Command
                     : '<error>Rule blocks (user agent, fingerprint, path): not ready.</error>'
             );
         }
+        if ($backend instanceof AllowlistBackendInterface) {
+            $allowlist = $this->safeCheck(static fn(): array => $backend->checkAllowlist());
+            $output->writeln(sprintf(
+                $allowlist['ok'] ? '<info>Allowlist: ready.</info> %s' : '<comment>Allowlist: not ready.</comment> %s',
+                $allowlist['detail']
+            ));
+        } else {
+            $output->writeln('Allowlist: not supported by this backend (only enforced by the module).');
+        }
+        if ($backend instanceof PathRuleBackendInterface) {
+            $pathRules = $this->safeCheck(static fn(): array => $backend->checkPathRules());
+            $output->writeln(sprintf(
+                $pathRules['ok']
+                    ? '<info>Path rules: ready.</info> %s'
+                    : '<comment>Path rules: not ready.</comment> %s',
+                $pathRules['detail']
+            ));
+        } else {
+            $output->writeln('Path rules: not supported by this backend.');
+        }
         return $result['ok'] || $result['rules_ok'] ? Cli::RETURN_SUCCESS : Cli::RETURN_FAILURE;
+    }
+
+    /**
+     * Runs an optional check, turning errors into a failed result.
+     *
+     * @param callable $check
+     * @return array{ok: bool, detail: string}
+     */
+    private function safeCheck(callable $check): array
+    {
+        try {
+            return $check();
+        } catch (LocalizedException $exception) {
+            return ['ok' => false, 'detail' => $exception->getMessage()];
+        }
     }
 }

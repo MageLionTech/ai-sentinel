@@ -229,6 +229,51 @@ $presenter = $viewModel->getPresenter();
                                 <a href="<?= $escaper->escapeUrl($panel['check_url']) ?>"><?= $escaper->escapeHtml(__('Check again')) ?></a>
                             </p>
                         <?php endif; ?>
+                        <?php $allow = $panel['allowlist']; ?>
+                        <div style="margin-top: .75rem;">
+                            <p style="margin-bottom: .5rem;"><strong><?=
+                                $escaper->escapeHtml(__('Allowlist'))
+                            ?></strong></p>
+                            <?php if ($allow['listed'] !== null): ?>
+                                <p><?= $escaper->escapeHtml(__(
+                                    'In the allowlist (%1): it is never blocked.',
+                                    $allow['listed']
+                                )) ?></p>
+                            <?php elseif ($allow['allowed']): ?>
+                                <p style="margin-bottom: .5rem; color: #666;"><?= $escaper->escapeHtml(__(
+                                    // phpcs:ignore Generic.Files.LineLength.TooLong
+                                    'For trusted clients (ERP, offices, payment gateways, monitoring) that trigger alerts: removes its blocks and it is never blocked again, by the module or in %1.',
+                                    $panel['backend']
+                                )) ?></p>
+                                <form method="post" action="<?= $escaper->escapeUrl($allow['save_url']) ?>"
+                                      onsubmit="return confirm('<?= $escaper->escapeJs(__(
+                                          'Add %1 to the allowlist? It will never be blocked, even if it attacks.',
+                                          $allow['cidr']
+                                      )) ?>');">
+                                    <input type="hidden" name="form_key"
+                                           value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
+                                    <input type="hidden" name="address"
+                                           value="<?= $escaper->escapeHtmlAttr($allow['cidr']) ?>"/>
+                                    <input type="hidden" name="alert_id" value="<?= (int)$panel['alert_id'] ?>"/>
+                                    <label><?= $escaper->escapeHtml(__('Duration')) ?>
+                                        <select name="ttl_days" class="admin__control-select">
+                                            <?php foreach ($allow['ttl_options'] as $days => $label): ?>
+                                                <option value="<?= (int)$days ?>"
+                                                ><?= $escaper->escapeHtml($label) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </label>
+                                    <label style="margin-left: 1rem;"><?= $escaper->escapeHtml(__('Comment')) ?>
+                                        <input type="text" name="comment" class="admin__control-text" maxlength="255"
+                                            style="width: 20rem;"
+                                            placeholder="<?= $escaper->escapeHtmlAttr(__('e.g. ERP integration')) ?>"/>
+                                    </label>
+                                    <button type="submit" class="action-secondary" style="margin-left: 1rem;"><?=
+                                        $escaper->escapeHtml(__('Add %1 to the allowlist', $allow['cidr']))
+                                    ?></button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 <?php endif; ?>
                 <?php $rulePanel = $viewModel->getRulePanel($item); ?>

@@ -1,0 +1,67 @@
+<?php
+/**
+ * Copyright (c) 2026-present Rubén García Rodela
+ * Licensed under the Open Software License version 3.0
+ * SPDX-License-Identifier: OSL-3.0
+ */
+
+/**
+ * Path rules page header: publication status.
+ *
+ * @var \Magento\Backend\Block\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \MageLion\AiSentinel\ViewModel\PathRulePanel $viewModel
+ */
+$viewModel = $block->getData('view_model');
+$status = $viewModel->getStatus();
+$state = $status['state'];
+?>
+<div class="aisentinel-path-rules" style="margin-bottom: 2rem;">
+    <p><?= $escaper->escapeHtml(__(
+        // phpcs:ignore Generic.Files.LineLength.TooLong
+        'Blocks requests by URL path in the block backend, before they reach Magento: probes for .env, .git, backups, wp-login.php... that otherwise become uncached 404s. Rules are published as a whole after every change, and the cron republishes them if the backend differs.'
+    )) ?></p>
+    <?php if (!$status['enabled']): ?>
+        <div class="message message-warning"><?= $escaper->escapeHtml(__(
+            'Path rules are disabled: nothing is published. Enable them in the settings (Path Rules).'
+        )) ?>
+            <a href="<?= $escaper->escapeUrl($status['settings_url']) ?>"
+            ><?= $escaper->escapeHtml(__('Settings')) ?></a>
+        </div>
+    <?php elseif (!$status['supported']): ?>
+        <div class="message message-warning">
+            <?php if ($status['block_enabled']): ?>
+                <?= $escaper->escapeHtml(__('The configured block backend cannot apply path rules.')) ?>
+            <?php else: ?>
+                <?= $escaper->escapeHtml(__('Blocking is disabled: path rules are not published.')) ?>
+            <?php endif; ?>
+        </div>
+    <?php else: ?>
+        <p>
+            <strong><?= $escaper->escapeHtml(__('Published to')) ?>:</strong>
+            <?= $escaper->escapeHtml($status['backend']) ?>
+            &middot; <?= $escaper->escapeHtml(__('%1 active rule(s)', $status['active'])) ?>
+            &middot;
+            <?php if ($status['exempt']): ?>
+                <?= $escaper->escapeHtml(__('Allowlisted addresses skip them.')) ?>
+            <?php else: ?>
+                <?= $escaper->escapeHtml(__('They apply to everyone, allowlisted addresses included.')) ?>
+            <?php endif; ?>
+        </p>
+        <?php if (!empty($state['error'])): ?>
+            <div class="message message-error"><?= $escaper->escapeHtml(__(
+                'Last publication failed (%1): %2',
+                $state['checked_at'] ?? '-',
+                $state['error']
+            )) ?></div>
+        <?php elseif (!empty($state['published_at'])): ?>
+            <p style="color: #666;"><?= $escaper->escapeHtml(__(
+                'Last published %1 UTC (%2 rule(s), fingerprint %3). Last checked %4 UTC.',
+                $state['published_at'],
+                (int)($state['count'] ?? 0),
+                $state['hash'] ?? '-',
+                $state['checked_at'] ?? '-'
+            )) ?></p>
+        <?php endif; ?>
+    <?php endif; ?>
+</div>

@@ -9,12 +9,15 @@ declare(strict_types=1);
 
 namespace MageLion\AiSentinel\Model\Mitigation\Backend;
 
+use MageLion\AiSentinel\Api\AllowlistBackendInterface;
 use MageLion\AiSentinel\Api\BlockBackendInterface;
+use MageLion\AiSentinel\Api\PathRuleBackendInterface;
 use MageLion\AiSentinel\Exception\BlockBackendException;
 use MageLion\AiSentinel\Helper\Config;
+use MageLion\AiSentinel\Model\Allowlist\AllowlistManager;
 use MageLion\AiSentinel\Model\Mitigation\BlockManager;
-use Magento\Framework\Exception\FileSystemException;
-use Magento\Framework\Filesystem\Driver\File;
+use MageLion\AiSentinel\Model\Mitigation\Backend\Nginx\ManagedFile;
+use MageLion\AiSentinel\Model\Storage\PathRuleStorage;
 
 /**
  * nginx blocking through a file of "geo" entries ("<cidr> 1; # aisentinel:<id> ..."), included by a
@@ -29,28 +32,39 @@ use Magento\Framework\Filesystem\Driver\File;
  * the file changed and nginx did not confirm it in time: a list nobody loads blocks nothing.
  *
  * Only lines carrying the module's mark are ever changed; lines written by hand are kept as they are.
- * Rule blocks (user agent, path...) are not supported: only addresses.
+ * Rule blocks (user agent, fingerprint...) are not supported: only addresses.
+ *
+ * Allowlist: a second "geo" file ($aisentinel_allowed). Path rules: a "map" file of regular expressions on
+ * $uri ($aisentinel_path_blocked: 1 = allowlisted addresses skip it, 2 = applies to every address), rewritten
+ * as a whole on every change. The nginx configuration combines the three variables (see the documentation).
  */
-class NginxBackend implements BlockBackendInterface
+class NginxBackend implements BlockBackendInterface, AllowlistBackendInterface, PathRuleBackendInterface
 {
     public const CODE = 'nginx';
     public const TARGET = 'nginx_geo';
-    public const APPLIED_SUFFIX = '.applied';
+    public const APPLIED_SUFFIX = ManagedFile::APPLIED_SUFFIX;
 
     private const HEADER = "# Managed by MageLion AI Sentinel: lines with an \"aisentinel:\" mark "
         . "are added and removed\n"
         . "# automatically. Lines without it are never touched. Format: <ip or cidr> 1; # <mark>\n";
+    private const ALLOWLIST_HEADER = "# Managed by MageLion AI Sentinel (allowlist): lines with an "
+        . "\"aisentinel-allow:\" mark are added and\n"
+        . "# removed from the admin (AI Sentinel > Allowlist). Lines without it are never touched.\n";
+    private const PATH_RULES_HEADER = "# Managed by MageLion AI Sentinel (path rules): "
+        . "rewritten as a whole from the admin\n"
+        . "# (AI Sentinel > Path Rules). Do not edit: changes are lost. Value 1 = allowlisted addresses skip it.\n";
+    private const HASH_PREFIX = '# aisentinel-hash: ';
     private const LINE_PATTERN = '/^\s*([0-9a-fA-F:.]+(?:\/\d{1,3})?)\s+1\s*;\s*(?:#\s*(.*))?$/';
 
     /**
      * @param Config $config
      * @param CheckCache $checkCache
-     * @param File $fileDriver
+     * @param ManagedFile $managedFile
      */
     public function __construct(
         private readonly Config $config,
         private readonly CheckCache $checkCache,
-        private readonly File $fileDriver
+        private readonly ManagedFile $managedFile
     ) {
     }
 
@@ -131,7 +145,7 @@ class NginxBackend implements BlockBackendInterface
     public function getContainer(string $scope, ?array $check): array
     {
         $file = $this->config->getNginxBlocklistFile();
-        return ['name' => $this->fileName($file), 'id' => $file];
+        return ['name' => $this->managedFile->fileName($file), 'id' => $file];
     }
 
     /**
@@ -140,7 +154,7 @@ class NginxBackend implements BlockBackendInterface
     public function addAddress(string $containerId, array $target, string $mark): string
     {
         $cidr = (string)$target['cidr'];
-        $this->rewrite($containerId, function (array $lines) use ($cidr, $mark): array {
+        $this->managedFile->rewrite($containerId, self::HEADER, function (array $lines) use ($cidr, $mark): array {
             $kept = [];
             foreach ($lines as $line) {
                 $entry = $this->parseLine($line);
@@ -173,18 +187,7 @@ class NginxBackend implements BlockBackendInterface
      */
     public function remove(string $target, string $containerId, string $entryId): bool
     {
-        $existed = false;
-        $this->rewrite($containerId, function (array $lines) use ($entryId, &$existed): array {
-            return array_values(array_filter($lines, function (string $line) use ($entryId, &$existed): bool {
-                $entry = $this->parseLine($line);
-                if ($entry !== null && $entry['id'] === $entryId && $this->isOwned($entry['mark'])) {
-                    $existed = true;
-                    return false;
-                }
-                return true;
-            }));
-        });
-        return $existed;
+        return $this->removeOwnedLine($containerId, self::HEADER, $entryId, BlockManager::COMMENT_PREFIX);
     }
 
     /**
@@ -193,17 +196,158 @@ class NginxBackend implements BlockBackendInterface
     public function listEntries(): array
     {
         $file = $this->config->getNginxBlocklistFile();
-        if ($file === '' || !$this->exists($file)) {
+        if ($file === '' || !$this->managedFile->exists($file)) {
             return [];
         }
-        $entries = [];
-        foreach ($this->readLines($file) as $line) {
-            $entry = $this->parseLine($line);
-            if ($entry !== null) {
-                $entries[] = $entry;
+        return [['target' => self::TARGET, 'container_id' => $file, 'entries' => $this->readEntries($file)]];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function checkAllowlist(): array
+    {
+        $file = $this->config->getNginxAllowlistFile();
+        $result = ['ok' => false, 'name' => $file === '' ? '-' : $this->managedFile->fileName($file), 'id' => null];
+        if ($file === '') {
+            return $result + ['detail' => (string)__('The nginx allowlist file setting is not valid.')];
+        }
+        $failed = $this->managedFile->checkWritable($file, (string)__('Allowlist file'), self::ALLOWLIST_HEADER)
+            ?? $this->failedOrNull($this->managedFile->checkReload($file, $this->config->getNginxReloadMaxDelay()));
+        if ($failed !== null) {
+            return $result + ['detail' => $failed['detail']];
+        }
+        return ['ok' => true, 'name' => $result['name'], 'id' => $file, 'detail' => (string)__(
+            '%1 is writable and nginx loaded it (%2 address(es)).',
+            $file,
+            count($this->readEntries($file))
+        )];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function addAllowlistEntry(string $containerId, string $cidr, string $mark): string
+    {
+        $this->managedFile->rewrite(
+            $containerId,
+            self::ALLOWLIST_HEADER,
+            function (array $lines) use ($cidr, $mark): array {
+                $kept = array_values(array_filter($lines, function (string $line) use ($cidr): bool {
+                    $entry = $this->parseLine($line);
+                    return $entry === null || $this->normalizeCidr($entry['id']) !== $this->normalizeCidr($cidr)
+                        || !$this->isOwned($entry['mark'], AllowlistManager::MARK_PREFIX);
+                }));
+                $kept[] = sprintf('%s 1; # %s', $cidr, $this->cleanMark($mark));
+                return $kept;
+            }
+        );
+        return $cidr;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function removeAllowlistEntry(string $containerId, string $entryId): bool
+    {
+        return $this->removeOwnedLine($containerId, self::ALLOWLIST_HEADER, $entryId, AllowlistManager::MARK_PREFIX);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function listAllowlistEntries(string $containerId): array
+    {
+        if (!$this->managedFile->exists($containerId)) {
+            return [];
+        }
+        return array_map(
+            static fn(array $entry): array => $entry + ['cidr' => $entry['id']],
+            $this->readEntries($containerId)
+        );
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function checkPathRules(): array
+    {
+        $file = $this->config->getNginxPathRulesFile();
+        if ($file === '') {
+            return [
+                'ok' => false,
+                'detail' => (string)__('The nginx path rules file setting is not valid.'),
+                'published_hash' => null,
+            ];
+        }
+        $failed = $this->managedFile->checkWritable($file, (string)__('Path rules file'), self::PATH_RULES_HEADER)
+            ?? $this->failedOrNull($this->managedFile->checkReload($file, $this->config->getNginxReloadMaxDelay()));
+        $hash = null;
+        foreach ($this->managedFile->exists($file) ? $this->managedFile->readLines($file) : [] as $line) {
+            if (str_starts_with($line, self::HASH_PREFIX)) {
+                $hash = trim(substr($line, strlen(self::HASH_PREFIX)));
             }
         }
-        return [['target' => self::TARGET, 'container_id' => $file, 'entries' => $entries]];
+        return $failed !== null
+            ? ['ok' => false, 'detail' => $failed['detail'], 'published_hash' => $hash]
+            : [
+                'ok' => true,
+                'detail' => (string)__('%1 is writable and nginx loaded it.', $file),
+                'published_hash' => $hash,
+            ];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function validatePathRule(array $rule): void
+    {
+        // nginx uses PCRE, like the module's own validation: nothing else to refuse.
+        $this->buildMapKey($rule);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function publishPathRules(array $rules, bool $exemptAllowlist, string $hash): void
+    {
+        $file = $this->config->getNginxPathRulesFile();
+        if ($file === '') {
+            throw new BlockBackendException(__('The nginx path rules file setting is not valid.'));
+        }
+        $lines = [self::HASH_PREFIX . $hash];
+        foreach ($rules as $rule) {
+            $lines[] = sprintf('# #%d %s', (int)$rule['rule_id'], $this->cleanMark((string)$rule['name']));
+            $lines[] = sprintf('%s %d;', $this->buildMapKey($rule), $exemptAllowlist ? 1 : 2);
+        }
+        $this->managedFile->replace($file, self::PATH_RULES_HEADER . implode("\n", $lines) . "\n");
+    }
+
+    /**
+     * Removes the line of an entry written by the module.
+     *
+     * @param string $file
+     * @param string $header
+     * @param string $entryId Address of the line.
+     * @param string $markPrefix Only lines whose mark starts with it are removed.
+     * @return bool Whether the line existed.
+     * @throws BlockBackendException
+     */
+    private function removeOwnedLine(string $file, string $header, string $entryId, string $markPrefix): bool
+    {
+        $existed = false;
+        $this->managedFile->rewrite($file, $header, function (array $lines) use ($entryId, $markPrefix, &$existed) {
+            $filter = function (string $line) use ($entryId, $markPrefix, &$existed): bool {
+                $entry = $this->parseLine($line);
+                if ($entry !== null && $entry['id'] === $entryId && $this->isOwned($entry['mark'], $markPrefix)) {
+                    $existed = true;
+                    return false;
+                }
+                return true;
+            };
+            return array_values(array_filter($lines, $filter));
+        });
+        return $existed;
     }
 
     /**
@@ -225,141 +369,74 @@ class NginxBackend implements BlockBackendInterface
             );
             return $result;
         }
-        $directory = $this->fileDriver->getParentDirectory($file);
-        if (!$this->ensureDirectory($directory)) {
-            $result['checks'][] = CheckResult::fail(
-                __('Blocklist file'),
-                __('The directory %1 does not exist and could not be created.', $directory)
-            );
-            return $result;
-        }
-        if (!$this->exists($file)) {
-            try {
-                $this->rewrite($file, static fn(array $lines): array => $lines);
-            } catch (BlockBackendException $exception) {
-                $result['checks'][] = CheckResult::fail(__('Blocklist file'), $exception->getMessage());
-                return $result;
-            }
-        }
-        if (!$this->isWritable($file) || !$this->isWritable($directory)) {
-            $result['checks'][] = CheckResult::fail(
-                __('Blocklist file'),
-                __('PHP cannot write %1 (or its directory).', $file)
-            );
+        $failed = $this->managedFile->checkWritable($file, (string)__('Blocklist file'), self::HEADER);
+        if ($failed !== null) {
+            $result['checks'][] = $failed;
             return $result;
         }
         $result['checks'][] = CheckResult::pass(
             __('Blocklist file'),
-            __('%1 is writable (%2 address(es) listed).', $file, count($this->listEntries()[0]['entries'] ?? []))
+            __('%1 is writable (%2 address(es) listed).', $file, count($this->readEntries($file)))
         );
-        $result['checks'][] = $this->checkReload($file);
+        $result['checks'][] = $this->managedFile->checkReload($file, $this->config->getNginxReloadMaxDelay());
         return $result;
     }
 
     /**
-     * Checks that nginx has loaded the current version of the blocklist file.
+     * Builds the "map" key (a regular expression on $uri) of a path rule.
      *
-     * @param string $file
-     * @return array The reload check: nginx confirmed (by touching "<file>.applied") the current list.
+     * @param array $rule Path rule row.
+     * @return string Quoted key: "~^...$" or "~*^...$" when the case is ignored.
+     * @throws BlockBackendException When the rule cannot be written safely.
      */
-    private function checkReload(string $file): array
+    private function buildMapKey(array $rule): string
     {
-        $changed = $this->modifiedAt($file);
-        $applied = $this->modifiedAt($file . self::APPLIED_SUFFIX);
-        $maxDelay = $this->config->getNginxReloadMaxDelay();
-        if ($applied === 0) {
-            return CheckResult::fail(__('nginx reload'), __(
-                // phpcs:ignore Generic.Files.LineLength.TooLong
-                'nginx never confirmed loading the list (%1 does not exist): set up the reload watcher and include the file in a "geo" block (see the documentation).',
-                $file . self::APPLIED_SUFFIX
-            ));
+        $pattern = (string)$rule['pattern'];
+        $regex = match ((string)$rule['match_type']) {
+            PathRuleStorage::MATCH_EXACT => '^' . preg_quote($pattern, null) . '$',
+            PathRuleStorage::MATCH_PREFIX => '^' . preg_quote($pattern, null),
+            default => $pattern,
+        };
+        $exclude = trim((string)($rule['exclude_pattern'] ?? ''));
+        if ($exclude !== '') {
+            // One expression: the exclusion and the rule are both checked from the start of the path.
+            $regex = '^(?!.*?(?:' . $exclude . '))(?=.*?(?:' . $regex . '))';
         }
-        if ($applied >= $changed) {
-            return CheckResult::pass(
-                __('nginx reload'),
-                __('nginx loaded the current list at %1 UTC.', gmdate('Y-m-d H:i:s', $applied))
-            );
+        if (preg_match('/[\x00-\x1f\x7f]/', $regex)) {
+            throw new BlockBackendException(__('Path rules cannot contain control characters.'));
         }
-        $pending = time() - $changed;
-        return $pending <= $maxDelay
-            ? CheckResult::pass(
-                __('nginx reload'),
-                __('The list changed %1 s ago and nginx has not reloaded it yet.', $pending)
-            )
-            : CheckResult::fail(__('nginx reload'), __(
-                // phpcs:ignore Generic.Files.LineLength.TooLong
-                'The list changed %1 s ago and nginx has not reloaded it (the limit is %2 s): check the reload watcher and the nginx error log.',
-                $pending,
-                $maxDelay
-            ));
+        $quoted = str_replace(['\\', '"'], ['\\\\', '\\"'], $regex);
+        return sprintf('"%s%s"', empty($rule['case_insensitive']) ? '~' : '~*', $quoted);
     }
 
     /**
-     * Rewrites the file under an exclusive lock, atomically (temporary file + rename).
-     *
-     * This way nginx never reads half a file and two blocks at the same time never lose each other's line.
+     * Reads the address entries of a geo file.
      *
      * @param string $file
-     * @param callable $change fn(string[] $lines): string[] Entry and hand-written lines, header excluded.
-     * @return void
+     * @return array[] Entries: {id, mark}.
      * @throws BlockBackendException
      */
-    private function rewrite(string $file, callable $change): void
+    private function readEntries(string $file): array
     {
-        $lock = null;
-        try {
-            $lock = $this->fileDriver->fileOpen($file . '.lock', 'c');
-            $this->fileDriver->fileLock($lock, LOCK_EX);
-        } catch (FileSystemException $exception) {
-            if ($lock !== null) {
-                $this->closeLock($lock);
+        $entries = [];
+        foreach ($this->managedFile->readLines($file) as $line) {
+            $entry = $this->parseLine($line);
+            if ($entry !== null) {
+                $entries[] = $entry;
             }
-            throw new BlockBackendException(__('Could not lock the nginx blocklist file %1.', $file), $exception);
         }
-        try {
-            $lines = $this->exists($file) ? $this->readLines($file) : [];
-            $lines = array_values(array_filter(
-                $lines,
-                static fn(string $line): bool => !str_starts_with($line, '# Managed by')
-                    && !str_starts_with($line, '# automatically.')
-            ));
-            $content = self::HEADER . implode("\n", $change($lines)) . "\n";
-            $temporary = $this->fileDriver->getParentDirectory($file) . '/.' . $this->fileName($file) . '.'
-                . bin2hex(random_bytes(4)) . '.tmp';
-            try {
-                $this->fileDriver->filePutContents($temporary, $content);
-                $this->fileDriver->changePermissions($temporary, 0644);
-                $this->fileDriver->rename($temporary, $file);
-            } catch (FileSystemException $exception) {
-                $this->deleteQuietly($temporary);
-                throw new BlockBackendException(
-                    __('Could not write the nginx blocklist file %1.', $file),
-                    $exception
-                );
-            }
-        } finally {
-            $this->closeLock($lock);
-        }
+        return $entries;
     }
 
     /**
-     * Reads the non-empty lines of the blocklist file.
+     * Returns the check when it failed.
      *
-     * @param string $file
-     * @return string[] Non-empty lines.
-     * @throws BlockBackendException
+     * @param array $check
+     * @return array|null
      */
-    private function readLines(string $file): array
+    private function failedOrNull(array $check): ?array
     {
-        try {
-            $content = (string)$this->fileDriver->fileGetContents($file);
-        } catch (FileSystemException $exception) {
-            throw new BlockBackendException(__('Could not read the nginx blocklist file %1.', $file), $exception);
-        }
-        return array_values(array_filter(
-            array_map('rtrim', explode("\n", $content)),
-            static fn(string $line): bool => trim($line) !== ''
-        ));
+        return $check['ok'] ? null : $check;
     }
 
     /**
@@ -379,7 +456,7 @@ class NginxBackend implements BlockBackendInterface
     }
 
     /**
-     * Parses an address entry line of the blocklist file.
+     * Parses an address entry line of a geo file.
      *
      * @param string $line
      * @return array{id: string, mark: string}|null The entry, when the line is an address entry.
@@ -395,11 +472,12 @@ class NginxBackend implements BlockBackendInterface
      * Checks whether an entry mark was written by this module.
      *
      * @param string $mark
+     * @param string $prefix Mark prefix of the kind of entry.
      * @return bool
      */
-    private function isOwned(string $mark): bool
+    private function isOwned(string $mark, string $prefix = BlockManager::COMMENT_PREFIX): bool
     {
-        return str_starts_with($mark, BlockManager::COMMENT_PREFIX);
+        return str_starts_with($mark, $prefix);
     }
 
     /**
@@ -421,116 +499,5 @@ class NginxBackend implements BlockBackendInterface
     private function settings(): array
     {
         return [$this->config->getNginxBlocklistFile(), $this->config->getNginxReloadMaxDelay()];
-    }
-
-    /**
-     * Tells whether a file exists, treating an unreadable location as missing.
-     *
-     * @param string $path
-     * @return bool
-     */
-    private function exists(string $path): bool
-    {
-        try {
-            return $this->fileDriver->isFile($path);
-        } catch (FileSystemException) {
-            return false;
-        }
-    }
-
-    /**
-     * Tells whether PHP can write a file or directory, treating errors as "not writable".
-     *
-     * @param string $path
-     * @return bool
-     */
-    private function isWritable(string $path): bool
-    {
-        try {
-            return $this->fileDriver->isWritable($path);
-        } catch (FileSystemException) {
-            return false;
-        }
-    }
-
-    /**
-     * Creates the directory of the blocklist when it is missing.
-     *
-     * @param string $directory
-     * @return bool Whether the directory exists afterwards.
-     */
-    private function ensureDirectory(string $directory): bool
-    {
-        try {
-            return $this->fileDriver->isDirectory($directory)
-                || $this->fileDriver->createDirectory($directory, 0755);
-        } catch (FileSystemException) {
-            try {
-                // Another process may have created it at the same time.
-                return $this->fileDriver->isDirectory($directory);
-            } catch (FileSystemException) {
-                return false;
-            }
-        }
-    }
-
-    /**
-     * Reads the modification time of a file.
-     *
-     * @param string $path
-     * @return int Unix time, 0 when the file does not exist or cannot be read.
-     */
-    private function modifiedAt(string $path): int
-    {
-        try {
-            return $this->fileDriver->isFile($path) ? (int)($this->fileDriver->stat($path)['mtime'] ?? 0) : 0;
-        } catch (FileSystemException) {
-            return 0;
-        }
-    }
-
-    /**
-     * Deletes a leftover temporary file, ignoring errors: it is only cleanup.
-     *
-     * @param string $path
-     * @return void
-     */
-    private function deleteQuietly(string $path): void
-    {
-        try {
-            if ($this->fileDriver->isFile($path)) {
-                $this->fileDriver->deleteFile($path);
-            }
-        } catch (FileSystemException) {
-            return;
-        }
-    }
-
-    /**
-     * Releases and closes the lock file, ignoring errors: the lock is released anyway when the handle closes.
-     *
-     * @param resource $lock
-     * @return void
-     */
-    private function closeLock($lock): void
-    {
-        try {
-            $this->fileDriver->fileUnlock($lock);
-            $this->fileDriver->fileClose($lock);
-        } catch (FileSystemException) {
-            return;
-        }
-    }
-
-    /**
-     * Returns the last segment of a path.
-     *
-     * @param string $path
-     * @return string
-     */
-    private function fileName(string $path): string
-    {
-        $position = strrpos($path, '/');
-        return $position === false ? $path : substr($path, $position + 1);
     }
 }

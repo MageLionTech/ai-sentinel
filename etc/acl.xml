@@ -17,6 +17,12 @@ SPDX-License-Identifier: OSL-3.0
                     <resource id="MageLion_AiSentinel::blocks" title="Edge Blocks" sortOrder="40">
                         <resource id="MageLion_AiSentinel::block" title="Block And Unblock" sortOrder="10"/>
                     </resource>
+                    <resource id="MageLion_AiSentinel::allowlist" title="Allowlist" sortOrder="50">
+                        <resource id="MageLion_AiSentinel::allowlist_manage" title="Add And Remove" sortOrder="10"/>
+                    </resource>
+                    <resource id="MageLion_AiSentinel::path_rules" title="Path Rules" sortOrder="60">
+                        <resource id="MageLion_AiSentinel::path_rules_manage" title="Edit And Publish" sortOrder="10"/>
+                    </resource>
                 </resource>
                 <resource id="Magento_Backend::stores">
                     <resource id="Magento_Backend::stores_settings">

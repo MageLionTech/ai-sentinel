@@ -263,6 +263,7 @@ SPDX-License-Identifier: OSL-3.0
                 <item name="sources" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\SourcesCheck</item>
                 <item name="ai" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\AiCheck</item>
                 <item name="blocking" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\BlockingCheck</item>
+                <item name="access_rules" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\AccessRulesCheck</item>
                 <item name="autoblock" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\AutoBlockCheck</item>
                 <item name="processing" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\ProcessingCheck</item>
                 <item name="notifications" xsi:type="object">MageLion\AiSentinel\Model\Doctor\Check\NotificationsCheck</item>
@@ -308,6 +309,17 @@ SPDX-License-Identifier: OSL-3.0
             <argument name="blockManager" xsi:type="object">MageLion\AiSentinel\Model\Mitigation\BlockManager\Proxy</argument>
         </arguments>
     </type>
+    <type name="MageLion\AiSentinel\Console\Command\AllowlistCommand">
+        <arguments>
+            <argument name="allowlistManager" xsi:type="object">MageLion\AiSentinel\Model\Allowlist\AllowlistManager\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="MageLion\AiSentinel\Console\Command\PathRulesCommand">
+        <arguments>
+            <argument name="validator" xsi:type="object">MageLion\AiSentinel\Model\PathRule\PathRuleValidator\Proxy</argument>
+            <argument name="publisher" xsi:type="object">MageLion\AiSentinel\Model\PathRule\PathRulePublisher\Proxy</argument>
+        </arguments>
+    </type>
     <type name="Magento\Framework\Console\CommandListInterface">
         <arguments>
             <argument name="commands" xsi:type="array">
@@ -318,6 +330,8 @@ SPDX-License-Identifier: OSL-3.0
                 <item name="magelionAiSentinelBlockCheck" xsi:type="object">MageLion\AiSentinel\Console\Command\BlockCheckCommand</item>
                 <item name="magelionAiSentinelBlock" xsi:type="object">MageLion\AiSentinel\Console\Command\BlockCommand</item>
                 <item name="magelionAiSentinelDoctor" xsi:type="object">MageLion\AiSentinel\Console\Command\DoctorCommand</item>
+                <item name="magelionAiSentinelAllowlist" xsi:type="object">MageLion\AiSentinel\Console\Command\AllowlistCommand</item>
+                <item name="magelionAiSentinelPathRules" xsi:type="object">MageLion\AiSentinel\Console\Command\PathRulesCommand</item>
             </argument>
         </arguments>
     </type>
@@ -351,6 +365,20 @@ SPDX-License-Identifier: OSL-3.0
             <argument name="resourceModel" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Mitigation</argument>
         </arguments>
     </virtualType>
+    <virtualType name="MageLion\AiSentinel\Model\ResourceModel\Allowlist\Grid\Collection"
+                 type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">magelion_aisentinel_allowlist</argument>
+            <argument name="resourceModel" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Allowlist</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="MageLion\AiSentinel\Model\ResourceModel\PathRule\Grid\Collection"
+                 type="Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">magelion_aisentinel_path_rule</argument>
+            <argument name="resourceModel" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\PathRule</argument>
+        </arguments>
+    </virtualType>
     <type name="Magento\Framework\View\Element\UiComponent\DataProvider\CollectionFactory">
         <arguments>
             <argument name="collections" xsi:type="array">
@@ -358,6 +386,8 @@ SPDX-License-Identifier: OSL-3.0
                 <item name="magelion_aisentinel_event_listing_data_source" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Event\Grid\Collection</item>
                 <item name="magelion_aisentinel_audit_listing_data_source" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Audit\Grid\Collection</item>
                 <item name="magelion_aisentinel_block_listing_data_source" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Mitigation\Grid\Collection</item>
+                <item name="magelion_aisentinel_allowlist_listing_data_source" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\Allowlist\Grid\Collection</item>
+                <item name="magelion_aisentinel_path_rule_listing_data_source" xsi:type="string">MageLion\AiSentinel\Model\ResourceModel\PathRule\Grid\Collection</item>
             </argument>
         </arguments>
     </type>

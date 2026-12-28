@@ -1,0 +1,98 @@
+<?php
+/**
+ * Copyright (c) 2026-present Rubén García Rodela
+ * Licensed under the Open Software License version 3.0
+ * SPDX-License-Identifier: OSL-3.0
+ */
+
+/**
+ * New or edit path rule form.
+ *
+ * @var \Magento\Backend\Block\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \MageLion\AiSentinel\ViewModel\PathRulePanel $viewModel
+ */
+$viewModel = $block->getData('view_model');
+$rule = $viewModel->getRule();
+?>
+<p><a href="<?= $escaper->escapeUrl($viewModel->getBackUrl()) ?>">&larr; <?=
+    $escaper->escapeHtml(__('Back to path rules'))
+?></a></p>
+<form method="post" action="<?= $escaper->escapeUrl($viewModel->getSaveUrl()) ?>" class="admin__fieldset">
+    <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
+    <input type="hidden" name="rule_id" value="<?= (int)$rule['rule_id'] ?>"/>
+    <div class="admin__field _required">
+        <label class="admin__field-label"
+               for="aisentinel-name"><span><?= $escaper->escapeHtml(__('Name')) ?></span></label>
+        <div class="admin__field-control">
+            <input id="aisentinel-name" type="text" name="name" class="admin__control-text" required maxlength="255"
+                   value="<?= $escaper->escapeHtmlAttr($rule['name']) ?>"/>
+        </div>
+    </div>
+    <div class="admin__field">
+        <label class="admin__field-label"
+               for="aisentinel-match"><span><?= $escaper->escapeHtml(__('Match')) ?></span></label>
+        <div class="admin__field-control">
+            <select id="aisentinel-match" name="match_type" class="admin__control-select">
+                <?php foreach ($viewModel->getMatchOptions() as $option): ?>
+                    <option value="<?= $escaper->escapeHtmlAttr($option['value']) ?>"
+                        <?= $option['value'] === $rule['match_type'] ? 'selected' : '' ?>
+                    ><?= $escaper->escapeHtml($option['label']) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+    </div>
+    <div class="admin__field _required">
+        <label class="admin__field-label"
+               for="aisentinel-pattern"><span><?= $escaper->escapeHtml(__('Path Or Pattern')) ?></span></label>
+        <div class="admin__field-control">
+            <input id="aisentinel-pattern" type="text" name="pattern" class="admin__control-text" required
+                   maxlength="1024" value="<?= $escaper->escapeHtmlAttr($rule['pattern']) ?>"/>
+            <div class="admin__field-note"><?= $escaper->escapeHtml(__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
+                'Matched against the URL path, without the query string. Exact and prefix: a path starting with "/" (e.g. /.env, /wp-admin). Regular expression: PCRE, e.g. ^/[^/]+\.(sql|bak|zip|tar\.gz)$ (Cloudflare: no lookarounds or backreferences).'
+            )) ?></div>
+        </div>
+    </div>
+    <div class="admin__field">
+        <label class="admin__field-label" for="aisentinel-exclude"><span><?=
+            $escaper->escapeHtml(__('Except (Regular Expression)'))
+        ?></span></label>
+        <div class="admin__field-control">
+            <input id="aisentinel-exclude" type="text" name="exclude_pattern" class="admin__control-text"
+                   maxlength="1024" value="<?= $escaper->escapeHtmlAttr((string)$rule['exclude_pattern']) ?>"/>
+            <div class="admin__field-note"><?= $escaper->escapeHtml(__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
+                'Optional. Paths matching it are never blocked by this rule, e.g. ^/\.well-known/ for a rule on hidden files.'
+            )) ?></div>
+        </div>
+    </div>
+    <div class="admin__field">
+        <div class="admin__field-control">
+            <input type="hidden" name="case_insensitive" value="0"/>
+            <label><input type="checkbox" name="case_insensitive" value="1"
+                          <?= !empty($rule['case_insensitive']) ? 'checked' : '' ?>/>
+                <?= $escaper->escapeHtml(__('Ignore case')) ?></label>
+            <input type="hidden" name="is_active" value="0" style="margin-left: 2rem;"/>
+            <label style="margin-left: 2rem;"><input type="checkbox" name="is_active" value="1"
+                <?= !empty($rule['is_active']) ? 'checked' : '' ?>/> <?= $escaper->escapeHtml(__('Active')) ?></label>
+        </div>
+    </div>
+    <div class="admin__field">
+        <label class="admin__field-label"
+               for="aisentinel-comment"><span><?= $escaper->escapeHtml(__('Comment')) ?></span></label>
+        <div class="admin__field-control">
+            <input id="aisentinel-comment" type="text" name="comment" class="admin__control-text" maxlength="255"
+                   value="<?= $escaper->escapeHtmlAttr((string)$rule['comment']) ?>"/>
+        </div>
+    </div>
+    <div class="admin__field">
+        <div class="admin__field-control">
+            <button type="submit" class="action-primary"><?= $escaper->escapeHtml(__('Save And Publish')) ?></button>
+            <p style="margin-top: .5rem; color: #666;"><?= $escaper->escapeHtml(__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
+                'Rules that would block the store itself (home, checkout, customer login, REST and GraphQL APIs, static and media files, admin) are refused.'
+            )) ?></p>
+        </div>
+    </div>
+</form>

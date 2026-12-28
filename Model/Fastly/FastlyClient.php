@@ -273,6 +273,60 @@ class FastlyClient
     }
 
     /**
+     * Finds a VCL snippet by name in a service version.
+     *
+     * @param int $version
+     * @param string $name
+     * @return array|null Snippet (id, name, type, dynamic...), or null if it does not exist in that version.
+     * @throws FastlyException
+     */
+    public function findSnippet(int $version, string $name): ?array
+    {
+        try {
+            $snippet = $this->request(
+                'GET',
+                $this->servicePath(sprintf('/version/%d/snippet/%s', $version, rawurlencode($name)))
+            );
+        } catch (FastlyException $exception) {
+            if ($exception->getHttpStatus() === 404) {
+                return null;
+            }
+            throw $exception;
+        }
+        return isset($snippet['id']) ? $snippet : null;
+    }
+
+    /**
+     * Returns the current content of a dynamic VCL snippet.
+     *
+     * @param string $snippetId
+     * @return string
+     * @throws FastlyException
+     */
+    public function getDynamicSnippetContent(string $snippetId): string
+    {
+        return (string)($this->request(
+            'GET',
+            $this->servicePath(sprintf('/snippet/%s', rawurlencode($snippetId)))
+        )['content'] ?? '');
+    }
+
+    /**
+     * Replaces the content of a dynamic VCL snippet (versionless: applies without a new service version).
+     *
+     * @param string $snippetId
+     * @param string $content
+     * @return void
+     * @throws FastlyException
+     */
+    public function updateDynamicSnippet(string $snippetId, string $content): void
+    {
+        $this->request('PUT', $this->servicePath(sprintf('/snippet/%s', rawurlencode($snippetId))), [
+            'content' => $content,
+        ]);
+    }
+
+    /**
      * Builds an API path under the configured service.
      *
      * @param string $path

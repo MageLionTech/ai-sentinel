@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace MageLion\AiSentinel\Model\Doctor\Check;
 
 use MageLion\AiSentinel\Api\EnvironmentCheckInterface;
+use MageLion\AiSentinel\Api\PathRuleBackendInterface;
 use MageLion\AiSentinel\Helper\Config;
 use MageLion\AiSentinel\Model\Doctor\CheckResult;
 use MageLion\AiSentinel\Model\Mitigation\Backend\BlockBackendPool;
@@ -117,9 +118,14 @@ class BlockingCheck implements EnvironmentCheckInterface
             return $results;
         }
         foreach ($check['checks'] as $item) {
-            $results[] = $item['ok']
-                ? CheckResult::ok($label . ': ' . $item['label'], $item['detail'])
-                : CheckResult::fail($label . ': ' . $item['label'], $item['detail']);
+            $results[] = match (true) {
+                $item['ok'] => CheckResult::ok($label . ': ' . $item['label'], $item['detail']),
+                ($item['scope'] ?? '') === 'allowlist' => CheckResult::warn(
+                    $label . ': ' . $item['label'],
+                    $item['detail']
+                ),
+                default => CheckResult::fail($label . ': ' . $item['label'], $item['detail']),
+            };
         }
         $results[] = $check['ok']
             ? CheckResult::ok(__('IP blocks'), __('Ready in %1.', $label))
@@ -131,7 +137,10 @@ class BlockingCheck implements EnvironmentCheckInterface
         $results[] = $backend->getRuleTarget() === null
             ? CheckResult::unsupported(
                 __('Rule blocks'),
-                __('%1 cannot block by user agent, fingerprint or path.', $label)
+                __('%1 cannot block by user agent, fingerprint or path.', $label),
+                $backend instanceof PathRuleBackendInterface
+                    ? __('Paths can still be blocked for everyone with AI Sentinel > Path Rules.')
+                    : ''
             )
             : ($check['rules_ok']
                 ? CheckResult::ok(__('Rule blocks'), __('Ready in %1.', $label))

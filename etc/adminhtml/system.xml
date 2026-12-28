@@ -633,15 +633,6 @@ SPDX-License-Identifier: OSL-3.0
                         <field id="enabled">1</field>
                     </depends>
                 </field>
-                <field id="allowlist" translate="label comment" type="textarea" sortOrder="70"
-                       showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Never Block</label>
-                    <comment>IPs or CIDR ranges (ERP, offices, payment gateways, monitoring) that are never blocked, whoever asks. Private and internal ranges are never blocked either.</comment>
-                    <backend_model>MageLion\AiSentinel\Model\Config\Backend\CidrList</backend_model>
-                    <depends>
-                        <field id="enabled">1</field>
-                    </depends>
-                </field>
                 <field id="recent_orders_days" translate="label comment" type="text" sortOrder="80"
                        showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Warn About Orders In The Last (Days)</label>
@@ -649,6 +640,16 @@ SPDX-License-Identifier: OSL-3.0
                     <validate>validate-digits</validate>
                     <depends>
                         <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="path_rules_snippet" translate="label comment" type="text" sortOrder="85"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Path Rules VCL Snippet</label>
+                    <comment>Dynamic VCL snippet (type recv) the module writes the path rules to. Create it once, empty, as a dynamic snippet (see docs/fastly/magelion_path_rules.vcl).</comment>
+                    <validate>required-entry</validate>
+                    <depends>
+                        <field id="enabled">1</field>
+                        <field id="backend">fastly</field>
                     </depends>
                 </field>
                 <field id="api_base_url" translate="label comment" type="text" sortOrder="90"
@@ -671,6 +672,18 @@ SPDX-License-Identifier: OSL-3.0
                        showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Blocklist File</label>
                     <comment>Absolute, or relative to the Magento root. Must end in ".conf". The PHP user writes it; nginx reads it.</comment>
+                    <validate>required-entry</validate>
+                </field>
+                <field id="allowlist_file" translate="label comment" type="text" sortOrder="12"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Allowlist File</label>
+                    <comment><![CDATA[Allowlist entries ("&lt;cidr&gt; 1;"), for a second geo block: geo $remote_addr $aisentinel_allowed { default 0; include /path/nginx-allowlist*.conf; }. Allowlisted addresses must skip the 403 (see the module docs).]]></comment>
+                    <validate>required-entry</validate>
+                </field>
+                <field id="path_rules_file" translate="label comment" type="text" sortOrder="14"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Path Rules File</label>
+                    <comment><![CDATA[Path rules as regular expressions for a map on $uri: map $uri $aisentinel_path_blocked { default 0; include /path/nginx-path-rules*.conf; } (value 1 = allowlisted addresses are exempt, 2 = applies to everyone).]]></comment>
                     <validate>required-entry</validate>
                 </field>
                 <field id="reload_max_delay" translate="label comment" type="text" sortOrder="20"
@@ -703,12 +716,37 @@ SPDX-License-Identifier: OSL-3.0
                     <label>IP List Name</label>
                     <validate>required-entry</validate>
                 </field>
+                <field id="allowlist_name" translate="label comment" type="text" sortOrder="45"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Allowlist IP List Name</label>
+                    <comment><![CDATA[Account IP list the module publishes the allowlist to. Create it and exclude it in the blocking WAF rule: "ip.src in $aisentinel_blocklist and not ip.src in $aisentinel_allowlist". Single addresses are stored without a prefix.]]></comment>
+                    <validate>required-entry</validate>
+                </field>
                 <field id="api_base_url" translate="label comment" type="text" sortOrder="50"
                        showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Cloudflare API URL</label>
                     <comment>Leave the default. Only changed to point to a test double.</comment>
                     <validate>required-entry validate-url</validate>
                     <backend_model>MageLion\AiSentinel\Model\Config\Backend\HttpsUrl</backend_model>
+                </field>
+            </group>
+            <group id="path_rules" translate="label comment" type="text" sortOrder="58"
+                   showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Path Rules</label>
+                <comment><![CDATA[Blocks requests by URL path (exact, prefix or regular expression) in the configured block backend: probes for .env, .git, backups, wp-login.php... that otherwise reach PHP as uncached 404s. Rules are managed in AI Sentinel &gt; Path Rules and published as a whole: Fastly (dynamic VCL snippet), nginx (map file) or Cloudflare (one custom WAF rule, regular expressions need a paid plan). Requires blocking enabled. Rules that would block the store itself (home, checkout, API, static files, admin) are refused.]]></comment>
+                <field id="enabled" translate="label" type="select" sortOrder="10"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Enabled</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+                <field id="exempt_allowlist" translate="label comment" type="select" sortOrder="20"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Allowlisted Addresses Skip Path Rules</label>
+                    <comment>Yes: the ERP, offices and monitoring are never blocked by path. No: path rules apply to everyone.</comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
                 </field>
             </group>
             <group id="autoblock" translate="label comment" type="text" sortOrder="59"

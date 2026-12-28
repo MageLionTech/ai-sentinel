@@ -10,6 +10,59 @@ All notable changes to this module are documented in this file. The format is ba
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the module follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-28
+
+### Added
+
+- **Allowlist** (_MageLion → AI Sentinel → Allowlist_, ACL `MageLion_AiSentinel::allowlist`): table of addresses
+  and ranges (up to `/16` IPv4, `/32` IPv6) that are never blocked, with comment and optional expiry.
+  - Published to the active backend through the new optional `Api\AllowlistBackendInterface`: Fastly allowlist
+    ACL, nginx `geo` file (`var/aisentinel/nginx-allowlist.conf`, `$aisentinel_allowed`), Cloudflare IP list
+    (`aisentinel_allowlist`). Entries carry the mark `aisentinel-allow:<id>`; others are never touched.
+  - Adding an address removes its active blocks (and those inside the range) on every backend; blocking an
+    allowlisted address (admin, CLI, automatic) is refused.
+  - "Add to allowlist" from the alert page (block panel) and mass action _Unblock And Allowlist_ in _Edge blocks_.
+  - Cron `magelion_aisentinel_sync_allowlist` (every 10 min) and _Check And Synchronize_: republish what is
+    missing, remove leftovers, move entries when the backend changes, drop expired ones.
+- **Path rules** (_MageLion → AI Sentinel → Path Rules_, ACL `MageLion_AiSentinel::path_rules`, setting _Path
+  Rules → Enabled_): block requests by URL path in the backend, before Magento (`.env`, backups, WordPress
+  probes...). Exact path, prefix or regular expression, optional exclusion pattern, case sensitivity.
+  - Published as a whole with a fingerprint (`aisentinel-hash`) through the new optional
+    `Api\PathRuleBackendInterface`: Fastly dynamic VCL snippet `magelion_path_rules`
+    ([`docs/fastly/magelion_path_rules.vcl`](docs/fastly/magelion_path_rules.vcl)), nginx `map` file
+    (`var/aisentinel/nginx-path-rules.conf`, `$aisentinel_path_blocked`), Cloudflare custom WAF rule (`ref`
+    `aisentinel_path_rules`).
+  - Safeguards: rules that would block vital store paths (home, checkout, customer, cart, REST/GraphQL, static,
+    media, admin) and invalid or unsupported expressions are refused.
+  - _Allowlisted Addresses Skip Path Rules_ (default Yes).
+  - Cron `magelion_aisentinel_publish_path_rules` (every 10 min, only if the backend differs); rules are removed
+    from the previous backend when it changes.
+- CLI: `magelion:aisentinel:allowlist [list|add|remove|sync]` and
+  `magelion:aisentinel:path-rules [list|add|delete|enable|disable|publish|test]`.
+- Doctor section _Allowlist and path rules_ and readiness lines in `block:check`.
+- Documentation: _Allowlist_ and _Path rules_ sections (EN/ES) with suggested starting rules.
+
+### Changed
+
+- The _Never block_ setting (`magelion_aisentinel/fastly_block/allowlist`) is replaced by the allowlist table; a
+  data patch moves its values (normalized and within the allowlist limits) into the table and deletes the setting.
+  Ranges wider than `/16` IPv4 or `/32` IPv6 stay in the old setting (honoured locally, not published, reported by
+  the doctor) until split and added to the table.
+- nginx: the recommended configuration combines blocklist, allowlist and path rules into `$aisentinel_deny`, and
+  the reload helper watches every `var/aisentinel/nginx-*.conf` file.
+- Cloudflare: path rules need the extra token permission **Zone WAF: Edit**; regex rules need a plan with the
+  `matches` operator.
+
+### Upgrade notes
+
+- Run `bin/magento setup:upgrade` (two new tables and the data patch) and, in production mode,
+  `bin/magento setup:di:compile`. Then `bin/magento magelion:aisentinel:allowlist sync`.
+- If the old _Never block_ setting had ranges wider than `/16` IPv4 or `/32` IPv6, they are kept in that setting
+  and honoured locally without being published; the doctor warns. Split them into narrower ranges and add them to
+  _AI Sentinel → Allowlist_.
+- nginx: update the server configuration (see _INSTALLATION → nginx_) to use the allowlist and path rules.
+- Fastly: create the dynamic snippet `magelion_path_rules` once before enabling path rules.
+
 ## [1.0.1] - 2026-12-27
 
 ### Added
@@ -80,5 +133,6 @@ All notable changes to this module are documented in this file. The format is ba
   and Anthropic), email notifications and digest, mitigation guides per edge platform, one-click and automatic
   blocking in Fastly with New Relic (NerdGraph) verification.
 
+[1.1.0]: https://github.com/MageLionTech/ai-sentinel/compare/1.0.1...1.1.0
 [1.0.1]: https://github.com/MageLionTech/ai-sentinel/compare/1.0.0...1.0.1
 [1.0.0]: https://github.com/MageLionTech/ai-sentinel/releases/tag/1.0.0

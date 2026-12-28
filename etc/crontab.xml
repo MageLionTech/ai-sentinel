@@ -34,6 +34,18 @@ SPDX-License-Identifier: OSL-3.0
              method="execute">
             <schedule>17 * * * *</schedule>
         </job>
+        <!-- Allowlist: remove the expired entries, and keep the backend allowlist in line with the module. -->
+        <job name="magelion_aisentinel_sync_allowlist"
+             instance="MageLion\AiSentinel\Cron\SyncAllowlist"
+             method="execute">
+            <schedule>*/10 * * * *</schedule>
+        </job>
+        <!-- Path rules: republish when what is live differs (failed publication, edited by hand...). -->
+        <job name="magelion_aisentinel_publish_path_rules"
+             instance="MageLion\AiSentinel\Cron\PublishPathRules"
+             method="execute">
+            <schedule>*/10 * * * *</schedule>
+        </job>
         <job name="magelion_aisentinel_cleanup"
              instance="MageLion\AiSentinel\Cron\Cleanup"
              method="execute">

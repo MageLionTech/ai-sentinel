@@ -60,6 +60,17 @@ SPDX-License-Identifier: OSL-3.0
                     <label translate="true">Unblock</label>
                 </settings>
             </action>
+            <action name="allowlist">
+                <settings>
+                    <confirm>
+                        <message translate="true">Add the addresses of the selected blocks to the allowlist? Their blocks are removed and they are never blocked again.</message>
+                        <title translate="true">Unblock And Allowlist</title>
+                    </confirm>
+                    <url path="magelion_aisentinel/block/massAllowlist"/>
+                    <type>allowlist</type>
+                    <label translate="true">Unblock And Allowlist</label>
+                </settings>
+            </action>
         </massaction>
         <paging name="listing_paging"/>
     </listingToolbar>

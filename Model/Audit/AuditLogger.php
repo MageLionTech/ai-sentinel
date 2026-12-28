@@ -33,6 +33,8 @@ class AuditLogger
     public const ENTITY_EVENT = 'event';
     public const ENTITY_ALERT = 'alert';
     public const ENTITY_MITIGATION = 'mitigation';
+    public const ENTITY_ALLOWLIST = 'allowlist';
+    public const ENTITY_PATH_RULE = 'path_rule';
 
     private const MAX_MESSAGE_LENGTH = 1024;
 

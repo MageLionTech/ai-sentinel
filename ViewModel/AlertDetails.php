@@ -18,6 +18,7 @@ use MageLion\AiSentinel\Model\Mitigation\Backend\BlockBackendPool;
 use MageLion\AiSentinel\Api\Data\SubjectInterface;
 use MageLion\AiSentinel\Model\Mitigation\BlockRule;
 use MageLion\AiSentinel\Model\Mitigation\BlockSafeguards;
+use MageLion\AiSentinel\Model\Network\CidrMatcher;
 use MageLion\AiSentinel\Model\Mitigation\MitigationAdvisor;
 use MageLion\AiSentinel\Model\Storage\MitigationStorage;
 use Magento\Framework\AuthorizationInterface;
@@ -63,6 +64,7 @@ class AlertDetails implements ArgumentInterface
      * @param BlockSafeguards $blockSafeguards
      * @param AuthorizationInterface $authorization
      * @param UrlInterface $urlBuilder
+     * @param CidrMatcher $cidrMatcher
      */
     public function __construct(
         private readonly RequestInterface $request,
@@ -77,7 +79,8 @@ class AlertDetails implements ArgumentInterface
         private readonly MitigationStorage $mitigationStorage,
         private readonly BlockSafeguards $blockSafeguards,
         private readonly AuthorizationInterface $authorization,
-        private readonly UrlInterface $urlBuilder
+        private readonly UrlInterface $urlBuilder,
+        private readonly CidrMatcher $cidrMatcher
     ) {
     }
 
@@ -171,6 +174,38 @@ class AlertDetails implements ArgumentInterface
             'apply_url' => $this->urlBuilder->getUrl('magelion_aisentinel/block/apply'),
             'revoke_url' => $this->urlBuilder->getUrl('magelion_aisentinel/block/revoke'),
             'check_url' => $this->urlBuilder->getUrl('magelion_aisentinel/block/check', ['alert_id' => $alertId]),
+            'allowlist' => $this->getAllowlistPanel((string)$item['ip'], (string)$item['cidr']),
+        ];
+    }
+
+    /**
+     * "Add to allowlist" panel of an address: whether it is already allowlisted, and the form.
+     *
+     * @param string $ip
+     * @param string $cidr Address as offered for blocking (single IP, or the /64 of an IPv6).
+     * @return array{listed: string|null, allowed: bool, cidr: string, save_url: string, ttl_options: array}
+     */
+    public function getAllowlistPanel(string $ip, string $cidr): array
+    {
+        $listed = null;
+        foreach ($this->blockSafeguards->getAllowlist() as $entry) {
+            if ($this->cidrMatcher->matchesAny($ip, [$entry])) {
+                $listed = $entry;
+                break;
+            }
+        }
+        return [
+            'listed' => $listed,
+            'allowed' => $this->authorization->isAllowed('MageLion_AiSentinel::allowlist_manage'),
+            'cidr' => $cidr,
+            'save_url' => $this->urlBuilder->getUrl('magelion_aisentinel/allowlist/save'),
+            'ttl_options' => [
+                0 => __('Permanent'),
+                7 => __('%1 days', 7),
+                30 => __('%1 days', 30),
+                90 => __('%1 days', 90),
+                365 => __('%1 days', 365),
+            ],
         ];
     }
 

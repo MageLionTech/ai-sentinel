@@ -193,5 +193,52 @@
             "FK_483CDE86C280DAFC6B60038502FBFB84": true,
             "FK_D2158BE164201B0E2DE0263896714A27": true
         }
+    },
+    "magelion_aisentinel_allowlist": {
+        "column": {
+            "allowlist_id": true,
+            "cidr": true,
+            "comment": true,
+            "alert_id": true,
+            "expires_at": true,
+            "created_by": true,
+            "backend": true,
+            "container_id": true,
+            "entry_id": true,
+            "sync_status": true,
+            "sync_error": true,
+            "synced_at": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "index": {
+            "MAGELION_AISENTINEL_ALLOWLIST_EXPIRES_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGELION_AISENTINEL_ALLOWLIST_CIDR": true,
+            "FK_2FE3BE4212159EBC98FD90C3AF97B96E": true
+        }
+    },
+    "magelion_aisentinel_path_rule": {
+        "column": {
+            "rule_id": true,
+            "name": true,
+            "match_type": true,
+            "pattern": true,
+            "exclude_pattern": true,
+            "case_insensitive": true,
+            "is_active": true,
+            "comment": true,
+            "updated_by": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "index": {
+            "MAGELION_AISENTINEL_PATH_RULE_IS_ACTIVE": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
     }
 }
