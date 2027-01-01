@@ -42,11 +42,11 @@ $state = $status['state'];
             <?= $escaper->escapeHtml($status['backend']) ?>
             &middot; <?= $escaper->escapeHtml(__('%1 active rule(s)', $status['active'])) ?>
             &middot;
-            <?php if ($status['exempt']): ?>
-                <?= $escaper->escapeHtml(__('Allowlisted addresses skip them.')) ?>
-            <?php else: ?>
-                <?= $escaper->escapeHtml(__('They apply to everyone, allowlisted addresses included.')) ?>
-            <?php endif; ?>
+            <?= $escaper->escapeHtml(__(
+                '%1 apply to everyone, %2 to everyone except the allowlisted addresses.',
+                $status['everyone'],
+                $status['active'] - $status['everyone']
+            )) ?>
         </p>
         <?php if (!empty($state['error'])): ?>
             <div class="message message-error"><?= $escaper->escapeHtml(__(

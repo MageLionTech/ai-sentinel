@@ -314,16 +314,26 @@ class CloudflareBackend implements BlockBackendInterface, AllowlistBackendInterf
             }
             return;
         }
-        $conditions = [];
+        $everyone = [];
+        $exempted = [];
         foreach ($rules as $rule) {
             $this->validatePathRule($rule);
-            $conditions[] = $this->buildCondition($rule);
+            if ((bool)($rule['allowlist_exempt'] ?? $exemptAllowlist)) {
+                $exempted[] = $this->buildCondition($rule);
+            } else {
+                $everyone[] = $this->buildCondition($rule);
+            }
         }
-        $expression = '(' . implode(' or ', $conditions) . ')';
-        $allowlist = $this->config->getCloudflareAllowlistName();
-        if ($exemptAllowlist && $this->client->findList($allowlist) !== null) {
-            $expression = sprintf('not ip.src in $%s and %s', $allowlist, $expression);
+        $parts = $everyone;
+        if ($exempted !== []) {
+            $group = '(' . implode(' or ', $exempted) . ')';
+            $allowlist = $this->config->getCloudflareAllowlistName();
+            if ($this->client->findList($allowlist) !== null) {
+                $group = sprintf('(not ip.src in $%s and %s)', $allowlist, $group);
+            }
+            $parts[] = $group;
         }
+        $expression = '(' . implode(' or ', $parts) . ')';
         if (strlen($expression) > self::MAX_EXPRESSION_LENGTH) {
             throw new BlockBackendException(__(
                 // phpcs:ignore Generic.Files.LineLength.TooLong

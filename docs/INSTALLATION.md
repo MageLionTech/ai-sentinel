@@ -28,11 +28,12 @@ SPDX-License-Identifier: OSL-3.0
 
 ## Installation
 
-1. AiSentinel requires `MageLion_Admin`. With Composer, the [`magelion/ai-sentinel`](https://github.com/MageLionTech/ai-sentinel) package
-   declares the [`magelion/admin`](https://github.com/MageLionTech/admin) dependency. If the installation gets
-   the packages directly from GitHub, configure both VCS repositories in the root Composer.
-   Once the modules are available, run from the Magento root:
+1. Install the module with Composer from [Packagist](https://packagist.org/packages/magelion/ai-sentinel) and enable
+   it. The [`magelion/ai-sentinel`](https://packagist.org/packages/magelion/ai-sentinel) package declares the
+   [`magelion/admin`](https://packagist.org/packages/magelion/admin) dependency (`MageLion_Admin`), so Composer
+   installs both. Run from the Magento root:
     ```bash
+    composer require magelion/ai-sentinel
     bin/magento module:enable MageLion_Admin MageLion_AiSentinel
     bin/magento setup:upgrade
     bin/magento cache:flush
@@ -100,7 +101,7 @@ calls to the AI provider and the CDN; `--format=json` for scripts and monitoring
 | nginx blocking | Allowlist file / path rules file | `var/aisentinel/nginx-allowlist.conf` / `var/aisentinel/nginx-path-rules.conf` |
 | Cloudflare blocking | Account ID, zone ID, API token (encrypted), list name, API URL | —, —, —, `aisentinel_blocklist`, `https://api.cloudflare.com/client/v4` |
 | Cloudflare blocking | Allowlist IP list name | `aisentinel_allowlist` |
-| Path rules | Enabled / allowlisted addresses skip path rules | No / Yes |
+| Path rules | Enabled | No |
 | Automatic blocking | Enabled / mode | No / dry-run |
 | Automatic blocking | Minimum IP severity / minimum AI confidence | critical / 0.9 |
 | Automatic blocking | Require the AI to recommend blocking | No |
@@ -619,6 +620,10 @@ module but not published) until split into narrower ranges and added here.
   a duration for temporary cases.
 - CLI: `bin/magento magelion:aisentinel:allowlist [list|add|remove|sync]`.
 
+![AI Sentinel allowlist](img/admin-allowlist.png)
+
+*Allowlist: addresses and ranges that are never blocked, published to the active backend.*
+
 ## Path rules
 
 _AI Sentinel → Path Rules_ (enable it in _Path Rules → Enabled_): blocks requests by URL path **in the block
@@ -631,6 +636,7 @@ in many projects).
 | Match | **Exact path**, **Starts with** (prefix) or **Regular expression** (PCRE; with Cloudflare, its Rust syntax) |
 | Path or pattern | Matched against the path, without query string (`/.env`, `/wp-`, `\.(sql\|bak\|tar\.gz)$`) |
 | Except | Optional regular expression of paths never blocked by the rule (e.g. `^/\.well-known/` for hidden files) |
+| Blocks | **Everyone except the allowlist** (default) or **Everyone** |
 | Ignore case | Yes by default |
 | Active | Only the active rules are published |
 
@@ -641,14 +647,19 @@ in many projects).
   backend has the latest one. When the backend changes, the rules are removed from the previous one.
 - **Safeguards**: rules that would block the store (home, checkout, customer, cart, REST and GraphQL, static and
   media files, the admin path) are refused, as are invalid expressions or expressions the backend cannot apply.
-- **Allowlist**: with _Allowlisted Addresses Skip Path Rules = Yes_ (default), the ERP or the office can still
-  reach those paths; with _No_ they apply to everyone.
+- **Allowlist, per rule** (_Blocks_): **Everyone** for probes nobody legitimate requests (`/.env`, backups),
+  allowlisted addresses included; **Everyone except the allowlist** for paths only the ERP, the offices or the
+  monitoring use. Example: an ERP integration that only calls `/rest/V1/erp-orders` from its own address: allowlist
+  the ERP address and add a _Starts with_ `/rest/V1/erp-orders` rule for everyone except the allowlist; anyone
+  else gets a 403 at the edge. Generic API prefixes (`/rest/`, `/rest/V1/`) are refused by the safeguards: be
+  specific. Both kinds can be mixed in the same set.
 - Requires _Blocking (One Click) = Yes_ and a backend with support (the three included). Status in
   `block:check` and in the doctor (_Allowlist and path rules_).
 - CLI:
     ```bash
     bin/magento magelion:aisentinel:path-rules list
-    bin/magento magelion:aisentinel:path-rules add /.env --name="Environment files"
+    bin/magento magelion:aisentinel:path-rules add /.env --name="Environment files" --everyone
+    bin/magento magelion:aisentinel:path-rules add /rest/V1/erp-orders --name="ERP only"
     bin/magento magelion:aisentinel:path-rules add '\.(sql|bak|tar\.gz|zip)$' --type=regex --name="Backups"
     bin/magento magelion:aisentinel:path-rules add /wp- --name="WordPress" --except='^/wp-json/my-module'
     bin/magento magelion:aisentinel:path-rules test /wp-login.php
@@ -668,6 +679,14 @@ Suggested starting rules (review them against the store's real URLs first, with 
 
 The first one uses a lookahead (not valid in Cloudflare: use _Starts with_ `/.` with _Except_ `^/\.well-known/`
 instead). Check the last one carefully: some extensions and payment gateways call other PHP files.
+
+![Path rules with per-rule allowlist scope](img/admin-path-rules.png)
+
+*Path rules: the _Blocks_ column shows each rule's scope and the panel counts both kinds.*
+
+![Blocks scope in the path rule form](img/admin-path-rule-edit.png)
+
+*Path rule form: _Blocks_ selects _Everyone except the allowlist_ or _Everyone_.*
 
 ## Automatic blocking
 

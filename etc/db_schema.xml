@@ -324,6 +324,8 @@ SPDX-License-Identifier: OSL-3.0
                 comment="Regex Of Paths That Are Never Blocked By This Rule"/>
         <column xsi:type="smallint" name="case_insensitive" unsigned="true" nullable="false" default="0"
                 comment="Ignore Case"/>
+        <column xsi:type="smallint" name="allowlist_exempt" unsigned="true" nullable="false" default="1"
+                comment="1: Allowlisted Addresses Skip The Rule, 0: Applies To Everyone"/>
         <column xsi:type="smallint" name="is_active" unsigned="true" nullable="false" default="1" comment="Active"/>
         <column xsi:type="varchar" name="comment" length="512" nullable="true" comment="Comment"/>
         <column xsi:type="varchar" name="updated_by" length="128" nullable="false" comment="admin:user / cli"/>

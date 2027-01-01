@@ -10,6 +10,27 @@ All notable changes to this module are documented in this file. The format is ba
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the module follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2027-01-01
+
+### Changed
+
+- **Path rules: allowlist per rule**. Each rule now blocks either **everyone** or **everyone except the
+  allowlist** (new column `allowlist_exempt`, default: except the allowlist), so the same set can block `/.env` for
+  everyone and keep an endpoint only the ERP uses (e.g. `/rest/V1/erp-orders`) open just for allowlisted
+  addresses. Admin form and grid (_Blocks_), CLI `path-rules add --everyone`, scope shown in `path-rules list` and
+  `path-rules test`, and the panel counts both kinds.
+  - Fastly writes up to two guarded blocks in the snippet (one without and one with the allowlist ACL); nginx
+    writes `1`/`2` per rule (the `map` of the docs already handled both); Cloudflare combines
+    `(everyone) or (not ip.src in $allowlist and (rest))` in the same custom rule.
+  - `Api\PathRuleBackendInterface::publishPathRules()` keeps its signature: the rule rows carry `allowlist_exempt`
+    and `$exemptAllowlist` is only the fallback for custom backends.
+
+### Removed
+
+- Setting _Path Rules → Allowlisted Addresses Skip Path Rules_ (`magelion_aisentinel/path_rules/exempt_allowlist`):
+  the data patch `MigratePathRulesAllowlistSetting` moves it to the existing rules (if it was _No_, they apply to
+  everyone) and deletes it. `Helper\Config::isPathRulesAllowlistExempt()` is gone.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added
@@ -133,6 +154,7 @@ All notable changes to this module are documented in this file. The format is ba
   and Anthropic), email notifications and digest, mitigation guides per edge platform, one-click and automatic
   blocking in Fastly with New Relic (NerdGraph) verification.
 
+[1.2.0]: https://github.com/MageLionTech/ai-sentinel/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/MageLionTech/ai-sentinel/compare/1.0.1...1.1.0
 [1.0.1]: https://github.com/MageLionTech/ai-sentinel/compare/1.0.0...1.0.1
 [1.0.0]: https://github.com/MageLionTech/ai-sentinel/releases/tag/1.0.0

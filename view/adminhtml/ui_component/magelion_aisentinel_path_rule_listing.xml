@@ -129,6 +129,14 @@ SPDX-License-Identifier: OSL-3.0
                 <label translate="true">Ignore Case</label>
             </settings>
         </column>
+        <column name="allowlist_exempt" component="Magento_Ui/js/grid/columns/select">
+            <settings>
+                <filter>select</filter>
+                <options class="MageLion\AiSentinel\Ui\Component\Listing\Column\PathRuleScopeOptions"/>
+                <dataType>select</dataType>
+                <label translate="true">Blocks</label>
+            </settings>
+        </column>
         <column name="is_active" component="Magento_Ui/js/grid/columns/select">
             <settings>
                 <filter>select</filter>

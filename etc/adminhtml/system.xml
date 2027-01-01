@@ -733,20 +733,11 @@ SPDX-License-Identifier: OSL-3.0
             <group id="path_rules" translate="label comment" type="text" sortOrder="58"
                    showInDefault="1" showInWebsite="0" showInStore="0">
                 <label>Path Rules</label>
-                <comment><![CDATA[Blocks requests by URL path (exact, prefix or regular expression) in the configured block backend: probes for .env, .git, backups, wp-login.php... that otherwise reach PHP as uncached 404s. Rules are managed in AI Sentinel &gt; Path Rules and published as a whole: Fastly (dynamic VCL snippet), nginx (map file) or Cloudflare (one custom WAF rule, regular expressions need a paid plan). Requires blocking enabled. Rules that would block the store itself (home, checkout, API, static files, admin) are refused.]]></comment>
+                <comment><![CDATA[Blocks requests by URL path (exact, prefix or regular expression) in the configured block backend: probes for .env, .git, backups, wp-login.php... that otherwise reach PHP as uncached 404s. Rules are managed in AI Sentinel &gt; Path Rules and published as a whole: Fastly (dynamic VCL snippet), nginx (map file) or Cloudflare (one custom WAF rule, regular expressions need a paid plan). Requires blocking enabled. Each rule applies either to everyone or to everyone except the allowlisted addresses (e.g. endpoints only the ERP uses). Rules that would block the store itself (home, checkout, API, static files, admin) are refused.]]></comment>
                 <field id="enabled" translate="label" type="select" sortOrder="10"
                        showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Enabled</label>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                </field>
-                <field id="exempt_allowlist" translate="label comment" type="select" sortOrder="20"
-                       showInDefault="1" showInWebsite="0" showInStore="0">
-                    <label>Allowlisted Addresses Skip Path Rules</label>
-                    <comment>Yes: the ERP, offices and monitoring are never blocked by path. No: path rules apply to everyone.</comment>
-                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
-                    <depends>
-                        <field id="enabled">1</field>
-                    </depends>
                 </field>
             </group>
             <group id="autoblock" translate="label comment" type="text" sortOrder="59"

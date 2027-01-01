@@ -68,6 +68,23 @@ $rule = $viewModel->getRule();
         </div>
     </div>
     <div class="admin__field">
+        <label class="admin__field-label"
+               for="aisentinel-scope"><span><?= $escaper->escapeHtml(__('Blocks')) ?></span></label>
+        <div class="admin__field-control">
+            <select id="aisentinel-scope" name="allowlist_exempt" class="admin__control-select">
+                <?php foreach ($viewModel->getScopeOptions() as $option): ?>
+                    <option value="<?= $escaper->escapeHtmlAttr($option['value']) ?>"
+                        <?= (int)$option['value'] === (int)$rule['allowlist_exempt'] ? 'selected' : '' ?>
+                    ><?= $escaper->escapeHtml($option['label']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <div class="admin__field-note"><?= $escaper->escapeHtml(__(
+                // phpcs:ignore Generic.Files.LineLength.TooLong
+                'Everyone: probes nobody legitimate requests (/.env, backups), allowlisted addresses included. Everyone except the allowlist: endpoints only the ERP, offices or monitoring use (e.g. a REST route of the ERP integration).'
+            )) ?></div>
+        </div>
+    </div>
+    <div class="admin__field">
         <div class="admin__field-control">
             <input type="hidden" name="case_insensitive" value="0"/>
             <label><input type="checkbox" name="case_insensitive" value="1"

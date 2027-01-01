@@ -354,7 +354,10 @@ the admin says the backend does not support path rules:
 - **`Api\PathRuleBackendInterface`**: `checkPathRules()` (ready, plus the `published_hash` read back from the
   backend, `null` if nothing is published), `validatePathRule()` (reject what the backend cannot express, e.g.
   lookarounds on Cloudflare) and `publishPathRules(array $rules, bool $exemptAllowlist, string $hash)` (replaces
-  the **whole** set, idempotent; an empty set clears it, which is what happens when the backend changes).
+  the **whole** set, idempotent; an empty set clears it, which is what happens when the backend changes). Since
+  1.2.0 each rule row carries `allowlist_exempt` (1: allowlisted addresses skip it, 0: everyone), so a set can mix
+  both: read `$rule['allowlist_exempt'] ?? $exemptAllowlist` (the argument is only the fallback, the publisher
+  passes `true`).
   `Model\PathRule\PathRuleValidator` already rejects invalid regular expressions and rules that would block vital
   store paths before the backend sees them.
 

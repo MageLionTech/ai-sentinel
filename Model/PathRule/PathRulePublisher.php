@@ -59,8 +59,7 @@ class PathRulePublisher
         $state = $this->getState();
         $backend = $this->getBackend();
         $rules = $this->config->isPathRulesEnabled() ? $this->storage->findActive() : [];
-        $exempt = $this->config->isPathRulesAllowlistExempt();
-        $hash = $this->computeHash($rules, $exempt);
+        $hash = $this->computeHash($rules);
         $this->clearPrevious($state, $backend);
         if ($backend === null) {
             $message = $this->config->isPathRulesEnabled()
@@ -80,7 +79,7 @@ class PathRulePublisher
                 $this->saveState($code, $live, count($rules), null, $state['published_at'] ?? null);
                 return ['ok' => true, 'changed' => false, 'message' => (string)__('The path rules are up to date.')];
             }
-            $backend->publishPathRules($rules, $exempt, $hash);
+            $backend->publishPathRules($rules, true, $hash);
         } catch (LocalizedException $exception) {
             $this->saveState(
                 $code,
@@ -118,10 +117,7 @@ class PathRulePublisher
      */
     public function getDesiredHash(): string
     {
-        return $this->computeHash(
-            $this->config->isPathRulesEnabled() ? $this->storage->findActive() : [],
-            $this->config->isPathRulesAllowlistExempt()
-        );
+        return $this->computeHash($this->config->isPathRulesEnabled() ? $this->storage->findActive() : []);
     }
 
     /**
@@ -158,10 +154,9 @@ class PathRulePublisher
      * Fingerprint of a set of rules: changes whenever what the backend applies would change.
      *
      * @param array[] $rules
-     * @param bool $exemptAllowlist
      * @return string
      */
-    public function computeHash(array $rules, bool $exemptAllowlist): string
+    public function computeHash(array $rules): string
     {
         $normalized = array_map(static fn(array $rule): array => [
             (int)$rule['rule_id'],
@@ -169,8 +164,9 @@ class PathRulePublisher
             (string)$rule['pattern'],
             (string)($rule['exclude_pattern'] ?? ''),
             (int)!empty($rule['case_insensitive']),
+            (int)($rule['allowlist_exempt'] ?? 1),
         ], $rules);
-        return substr(hash('sha256', json_encode([$normalized, $exemptAllowlist])), 0, 16);
+        return substr(hash('sha256', json_encode($normalized)), 0, 16);
     }
 
     /**
@@ -190,7 +186,7 @@ class PathRulePublisher
         try {
             $old = $this->backendPool->get($previous);
             if ($old instanceof PathRuleBackendInterface) {
-                $old->publishPathRules([], false, $this->computeHash([], false));
+                $old->publishPathRules([], false, $this->computeHash([]));
             }
         } catch (LocalizedException $exception) {
             $this->logger->warning(sprintf(

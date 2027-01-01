@@ -335,19 +335,34 @@ class FastlyBackend implements BlockBackendInterface, AllowlistBackendInterface,
             self::HASH_PREFIX . $hash,
             '# Managed by MageLion AI Sentinel (Path rules): changes made here are overwritten.',
         ];
-        $conditions = [];
+        $everyone = [];
+        $exempted = [];
         foreach ($rules as $rule) {
             $this->validatePathRule($rule);
-            $lines[] = sprintf('# #%d %s', (int)$rule['rule_id'], $this->cleanComment((string)$rule['name']));
-            $conditions[] = $this->buildCondition($rule);
-        }
-        if ($conditions !== []) {
-            $guard = 'req.restarts == 0 && fastly.ff.visits_this_service == 0';
-            $allowlist = $this->config->getFastlyAllowlistAcl();
-            if ($exemptAllowlist && $allowlist !== '') {
-                $guard .= ' && !(client.ip ~ ' . $allowlist . ')';
+            $exempt = (bool)($rule['allowlist_exempt'] ?? $exemptAllowlist);
+            $lines[] = sprintf(
+                '# #%d %s (%s)',
+                (int)$rule['rule_id'],
+                $this->cleanComment((string)$rule['name']),
+                $exempt ? 'allowlist skips it' : 'everyone'
+            );
+            if ($exempt) {
+                $exempted[] = $this->buildCondition($rule);
+            } else {
+                $everyone[] = $this->buildCondition($rule);
             }
-            $lines[] = 'if (' . $guard . ') {';
+        }
+        $guard = 'req.restarts == 0 && fastly.ff.visits_this_service == 0';
+        $allowlist = $this->config->getFastlyAllowlistAcl();
+        $groups = [
+            [$guard, $everyone],
+            [$allowlist !== '' ? $guard . ' && !(client.ip ~ ' . $allowlist . ')' : $guard, $exempted],
+        ];
+        foreach ($groups as [$condition, $conditions]) {
+            if ($conditions === []) {
+                continue;
+            }
+            $lines[] = 'if (' . $condition . ') {';
             $lines[] = '  if (';
             $lines[] = '    ' . implode("\n    || ", $conditions);
             $lines[] = '  ) {';

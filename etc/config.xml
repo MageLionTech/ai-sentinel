@@ -130,7 +130,6 @@ SPDX-License-Identifier: OSL-3.0
             </block_cloudflare>
             <path_rules>
                 <enabled>0</enabled>
-                <exempt_allowlist>1</exempt_allowlist>
             </path_rules>
             <autoblock>
                 <enabled>0</enabled>
