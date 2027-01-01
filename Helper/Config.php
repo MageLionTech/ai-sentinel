@@ -904,16 +904,6 @@ class Config
     }
 
     /**
-     * Checks whether allowlisted addresses skip the path rules.
-     *
-     * @return bool
-     */
-    public function isPathRulesAllowlistExempt(): bool
-    {
-        return $this->scopeConfig->isSetFlag(self::XML_PATH_PATH_RULES_PREFIX . 'exempt_allowlist');
-    }
-
-    /**
      * Returns the Cloudflare API base URL.
      *
      * @return string

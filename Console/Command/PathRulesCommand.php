@@ -52,7 +52,7 @@ class PathRulesCommand extends Command
         $this->setName('magelion:aisentinel:path-rules')
             ->setDescription(
                 'Manages the path rules: list, add <pattern> --name= [--type=exact|prefix|regex] [--except=]'
-                . ' [--case-sensitive] [--inactive], delete|enable|disable <id>, publish, test <path>.'
+                . ' [--case-sensitive] [--everyone] [--inactive], delete|enable|disable <id>, publish, test <path>.'
             )
             ->addArgument(
                 self::ARG_ACTION,
@@ -71,6 +71,12 @@ class PathRulesCommand extends Command
             )
             ->addOption('except', null, InputOption::VALUE_REQUIRED, 'Regular expression of paths never blocked (add)')
             ->addOption('case-sensitive', null, InputOption::VALUE_NONE, 'Do not ignore case (add)')
+            ->addOption(
+                'everyone',
+                null,
+                InputOption::VALUE_NONE,
+                'Block allowlisted addresses too (add; by default the allowlist skips the rule)'
+            )
             ->addOption('inactive', null, InputOption::VALUE_NONE, 'Save the rule disabled (add)')
             ->addOption('comment', null, InputOption::VALUE_REQUIRED, 'Comment (add)');
         parent::configure();
@@ -105,6 +111,7 @@ class PathRulesCommand extends Command
                         'pattern' => $rule['pattern'],
                         'exclude_pattern' => $rule['exclude_pattern'],
                         'case_insensitive' => $rule['case_insensitive'],
+                        'allowlist_exempt' => $input->getOption('everyone') ? 0 : 1,
                         'is_active' => $input->getOption('inactive') ? 0 : 1,
                         'comment' => $input->getOption('comment'),
                         'updated_by' => 'cli',
@@ -174,11 +181,12 @@ class PathRulesCommand extends Command
         );
         foreach ($matched as $rule) {
             $output->writeln(sprintf(
-                '<comment>Blocked</comment> by #%d %s (%s %s)',
+                '<comment>Blocked</comment> by #%d %s (%s %s) for %s',
                 $rule['rule_id'],
                 $rule['name'],
                 $rule['match_type'],
-                $rule['pattern']
+                $rule['pattern'],
+                $rule['allowlist_exempt'] ? 'everyone except the allowlist' : 'everyone'
             ));
         }
         if ($matched === []) {
@@ -209,7 +217,7 @@ class PathRulesCommand extends Command
     private function list(OutputInterface $output): void
     {
         $table = new Table($output);
-        $table->setHeaders(['ID', 'Name', 'Match', 'Pattern', 'Except', 'Ignore case', 'Active']);
+        $table->setHeaders(['ID', 'Name', 'Match', 'Pattern', 'Except', 'Ignore case', 'Blocks', 'Active']);
         foreach ($this->storage->findAll() as $rule) {
             $table->addRow([
                 $rule['rule_id'],
@@ -218,6 +226,7 @@ class PathRulesCommand extends Command
                 $rule['pattern'],
                 $rule['exclude_pattern'] ?? '',
                 $rule['case_insensitive'] ? 'yes' : 'no',
+                $rule['allowlist_exempt'] ? 'all but allowlist' : 'everyone',
                 $rule['is_active'] ? 'yes' : 'no',
             ]);
         }

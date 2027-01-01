@@ -42,8 +42,11 @@ interface PathRuleBackendInterface
     /**
      * Publishes the whole set of active rules, replacing what was published before.
      *
+     * Each rule row says in "allowlist_exempt" whether allowlisted addresses skip it (1) or it applies to
+     * everyone (0), so one set can mix both.
+     *
      * @param array[] $rules Active path rule rows (may be empty: then nothing is blocked by path).
-     * @param bool $exemptAllowlist Whether allowlisted addresses skip the path rules.
+     * @param bool $exemptAllowlist Default for rows without "allowlist_exempt" (kept for compatibility).
      * @param string $hash Fingerprint of the set, stored with it in the backend.
      * @return void
      * @throws BlockBackendException

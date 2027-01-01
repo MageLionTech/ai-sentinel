@@ -10,14 +10,21 @@
 # here by hand is overwritten on the next publication. Name: Stores > Configuration > MageLion > AI Sentinel >
 # Blocking In Fastly > Path Rules VCL Snippet.
 #
-# Example of what the module writes (rules /.env prefix, backups regex, /wp- with an exclusion), with
-# "Allowlisted Addresses Skip Path Rules = Yes" (the ACL is the one of the mitigation guide):
+# Example of what the module writes: /.env (prefix) blocked for everyone; backups (regex) and /wp- (with an
+# exclusion) for everyone except the allowlist (the ACL is the one of the mitigation guide). Each group is
+# written only when it has rules:
 #
 # # aisentinel-hash: c1d3e62c6425c8fc
-# if (req.restarts == 0 && fastly.ff.visits_this_service == 0 && !(client.ip ~ magelion_allowlist)) {
+# if (req.restarts == 0 && fastly.ff.visits_this_service == 0) {
 #   if (
 #     (std.prefixof(std.tolower(req.url.path), {"/.env"}))
-#     || (req.url.path ~ {"(?i)\.(sql|bak|tar\.gz)$"})
+#   ) {
+#     error 403 "Forbidden";
+#   }
+# }
+# if (req.restarts == 0 && fastly.ff.visits_this_service == 0 && !(client.ip ~ magelion_allowlist)) {
+#   if (
+#     (req.url.path ~ {"(?i)\.(sql|bak|tar\.gz)$"})
 #     || (std.prefixof(std.tolower(req.url.path), {"/wp-"}) && req.url.path !~ {"(?i)^/wp-json/ok"})
 #   ) {
 #     error 403 "Forbidden";

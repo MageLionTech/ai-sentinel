@@ -352,7 +352,10 @@ allowlist y el admin indica que el backend no soporta reglas de ruta:
 - **`Api\PathRuleBackendInterface`**: `checkPathRules()` (listo, y el `published_hash` leído del backend, `null`
   si no hay nada publicado), `validatePathRule()` (rechazar lo que el backend no puede expresar, p. ej. lookarounds
   en Cloudflare) y `publishPathRules(array $rules, bool $exemptAllowlist, string $hash)` (sustituye el conjunto
-  **entero**, idempotente; un conjunto vacío lo limpia, que es lo que pasa al cambiar de backend).
+  **entero**, idempotente; un conjunto vacío lo limpia, que es lo que pasa al cambiar de backend). Desde la 1.2.0
+  cada regla lleva `allowlist_exempt` (1: la allowlist no pasa por ella, 0: todos), así que un conjunto puede
+  mezclar ambas: leer `$rule['allowlist_exempt'] ?? $exemptAllowlist` (el argumento solo es el valor por defecto,
+  el publicador pasa `true`).
   `Model\PathRule\PathRuleValidator` ya rechaza las expresiones no válidas y las reglas que bloquearían rutas
   vitales de la tienda antes de que lleguen al backend.
 

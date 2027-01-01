@@ -52,7 +52,8 @@ class NginxBackend implements BlockBackendInterface, AllowlistBackendInterface, 
         . "# removed from the admin (AI Sentinel > Allowlist). Lines without it are never touched.\n";
     private const PATH_RULES_HEADER = "# Managed by MageLion AI Sentinel (path rules): "
         . "rewritten as a whole from the admin\n"
-        . "# (AI Sentinel > Path Rules). Do not edit: changes are lost. Value 1 = allowlisted addresses skip it.\n";
+        . "# (AI Sentinel > Path Rules). Do not edit: changes are lost.\n"
+        . "# 1 = allowlisted addresses skip the rule, 2 = it applies to everyone.\n";
     private const HASH_PREFIX = '# aisentinel-hash: ';
     private const LINE_PATTERN = '/^\s*([0-9a-fA-F:.]+(?:\/\d{1,3})?)\s+1\s*;\s*(?:#\s*(.*))?$/';
 
@@ -318,7 +319,9 @@ class NginxBackend implements BlockBackendInterface, AllowlistBackendInterface, 
         $lines = [self::HASH_PREFIX . $hash];
         foreach ($rules as $rule) {
             $lines[] = sprintf('# #%d %s', (int)$rule['rule_id'], $this->cleanMark((string)$rule['name']));
-            $lines[] = sprintf('%s %d;', $this->buildMapKey($rule), $exemptAllowlist ? 1 : 2);
+            // 1: allowlisted addresses skip the rule, 2: it applies to everyone (see the nginx map in the docs).
+            $exempt = (bool)($rule['allowlist_exempt'] ?? $exemptAllowlist);
+            $lines[] = sprintf('%s %d;', $this->buildMapKey($rule), $exempt ? 1 : 2);
         }
         $this->managedFile->replace($file, self::PATH_RULES_HEADER . implode("\n", $lines) . "\n");
     }

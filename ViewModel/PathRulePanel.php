@@ -14,6 +14,7 @@ use MageLion\AiSentinel\Helper\Config;
 use MageLion\AiSentinel\Model\PathRule\PathRulePublisher;
 use MageLion\AiSentinel\Model\Storage\PathRuleStorage;
 use MageLion\AiSentinel\Ui\Component\Listing\Column\PathRuleMatchOptions;
+use MageLion\AiSentinel\Ui\Component\Listing\Column\PathRuleScopeOptions;
 use Magento\Backend\Model\Session;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\UrlInterface;
@@ -29,6 +30,7 @@ class PathRulePanel implements ArgumentInterface
      * @param PathRulePublisher $publisher
      * @param PathRuleStorage $storage
      * @param PathRuleMatchOptions $matchOptions
+     * @param PathRuleScopeOptions $scopeOptions
      * @param RequestInterface $request
      * @param Session $session
      * @param UrlInterface $urlBuilder
@@ -38,6 +40,7 @@ class PathRulePanel implements ArgumentInterface
         private readonly PathRulePublisher $publisher,
         private readonly PathRuleStorage $storage,
         private readonly PathRuleMatchOptions $matchOptions,
+        private readonly PathRuleScopeOptions $scopeOptions,
         private readonly RequestInterface $request,
         private readonly Session $session,
         private readonly UrlInterface $urlBuilder
@@ -47,19 +50,20 @@ class PathRulePanel implements ArgumentInterface
     /**
      * Describes the publication: enabled, backend, last result.
      *
-     * @return array{enabled: bool, backend: string|null, supported: bool, state: array, active: int}
+     * @return array{enabled: bool, backend: string|null, supported: bool, state: array, active: int, everyone: int}
      */
     public function getStatus(): array
     {
         $backend = $this->publisher->getBackend();
+        $active = $this->storage->findActive();
         return [
             'enabled' => $this->config->isPathRulesEnabled(),
             'block_enabled' => $this->config->isBlockEnabled(),
             'backend' => $backend instanceof BlockBackendInterface ? $backend->getLabel() : null,
             'supported' => $backend !== null,
-            'exempt' => $this->config->isPathRulesAllowlistExempt(),
             'state' => $this->publisher->getState(),
-            'active' => count($this->storage->findActive()),
+            'active' => count($active),
+            'everyone' => count(array_filter($active, fn(array $rule): bool => !(int)$rule['allowlist_exempt'])),
             'settings_url' => $this->urlBuilder->getUrl(
                 'adminhtml/system_config/edit',
                 ['section' => 'magelion_aisentinel', '_fragment' => 'magelion_aisentinel_path_rules-link']
@@ -84,6 +88,7 @@ class PathRulePanel implements ArgumentInterface
             'pattern' => '',
             'exclude_pattern' => '',
             'case_insensitive' => 1,
+            'allowlist_exempt' => 1,
             'is_active' => 1,
             'comment' => '',
         ];
@@ -97,6 +102,16 @@ class PathRulePanel implements ArgumentInterface
     public function getMatchOptions(): array
     {
         return $this->matchOptions->toOptionArray();
+    }
+
+    /**
+     * Returns the options of who a rule blocks.
+     *
+     * @return array
+     */
+    public function getScopeOptions(): array
+    {
+        return $this->scopeOptions->toOptionArray();
     }
 
     /**

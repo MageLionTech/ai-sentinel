@@ -7,7 +7,7 @@ SPDX-License-Identifier: OSL-3.0
 
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
-    <module name="MageLion_AiSentinel" setup_version="1.1.0">
+    <module name="MageLion_AiSentinel" setup_version="1.2.0">
         <sequence>
             <module name="MageLion_Admin"/>
             <module name="Magento_Backend"/>

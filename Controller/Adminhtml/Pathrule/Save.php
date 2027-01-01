@@ -59,6 +59,7 @@ class Save extends Action implements HttpPostActionInterface
             'pattern' => (string)$request->getParam('pattern'),
             'exclude_pattern' => (string)$request->getParam('exclude_pattern'),
             'case_insensitive' => (int)$request->getParam('case_insensitive'),
+            'allowlist_exempt' => (int)$request->getParam('allowlist_exempt') === 1 ? 1 : 0,
         ];
         try {
             $rule = $this->validator->validate($data, $this->publisher->getBackend());
@@ -69,6 +70,7 @@ class Save extends Action implements HttpPostActionInterface
                 'pattern' => $rule['pattern'],
                 'exclude_pattern' => $rule['exclude_pattern'],
                 'case_insensitive' => $rule['case_insensitive'],
+                'allowlist_exempt' => $data['allowlist_exempt'],
                 'is_active' => (int)$request->getParam('is_active'),
                 'comment' => mb_substr(trim((string)$request->getParam('comment')), 0, 255) ?: null,
                 'updated_by' => mb_substr($actor, 0, 128),
@@ -84,11 +86,12 @@ class Save extends Action implements HttpPostActionInterface
         $this->auditLogger->log(
             'path_rule.saved',
             sprintf(
-                'Path rule #%d "%s" (%s %s) saved by %s',
+                'Path rule #%d "%s" (%s %s, %s) saved by %s',
                 $ruleId,
                 $rule['name'],
                 $rule['match_type'],
                 $rule['pattern'],
+                $data['allowlist_exempt'] ? 'allowlist skips it' : 'everyone',
                 $actor
             ),
             AuditLogger::ENTITY_PATH_RULE,

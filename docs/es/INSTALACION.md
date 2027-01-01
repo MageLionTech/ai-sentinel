@@ -28,11 +28,12 @@ SPDX-License-Identifier: OSL-3.0
 
 ## Instalación
 
-1. AiSentinel requiere `MageLion_Admin`. Con Composer, el paquete [`magelion/ai-sentinel`](https://github.com/MageLionTech/ai-sentinel)
-   declara la dependencia [`magelion/admin`](https://github.com/MageLionTech/admin). Si la instalación obtiene
-   los paquetes directamente de GitHub, configurar ambos repositorios VCS en el Composer raíz.
-   Una vez disponibles los módulos, ejecutar desde la raíz de Magento:
+1. Instalar el módulo con Composer desde [Packagist](https://packagist.org/packages/magelion/ai-sentinel) y
+   activarlo. El paquete [`magelion/ai-sentinel`](https://packagist.org/packages/magelion/ai-sentinel) declara la
+   dependencia [`magelion/admin`](https://packagist.org/packages/magelion/admin) (`MageLion_Admin`), por lo que
+   Composer instala ambos. Ejecutar desde la raíz de Magento:
     ```bash
+    composer require magelion/ai-sentinel
     bin/magento module:enable MageLion_Admin MageLion_AiSentinel
     bin/magento setup:upgrade
     bin/magento cache:flush
@@ -100,7 +101,7 @@ proveedor de IA y a la CDN; `--format=json` para scripts y monitorización):
 | Bloqueo en nginx                  | Fichero de allowlist / fichero de reglas de ruta                                               | `var/aisentinel/nginx-allowlist.conf` / `var/aisentinel/nginx-path-rules.conf` |
 | Bloqueo en Cloudflare             | ID de cuenta, ID de zona, token de API (cifrado), nombre de la lista, URL de la API            | —, —, —, `aisentinel_blocklist`, `https://api.cloudflare.com/client/v4` |
 | Bloqueo en Cloudflare             | Nombre de la lista de IPs de la allowlist                                                      | `aisentinel_allowlist`                                                |
-| Reglas de ruta                    | Activado / las direcciones de la allowlist no pasan por las reglas de ruta                     | No / Sí                                                               |
+| Reglas de ruta                    | Activado                                                                                       | No                                                                    |
 | Bloqueo automático                | Activado / modo                                                                                | No / dry-run                                                          |
 | Bloqueo automático                | Severidad mínima de la IP / confianza mínima de la IA                                          | crítico / 0,9                                                         |
 | Bloqueo automático                | Exigir que la IA recomiende bloquear                                                           | No                                                                    |
@@ -623,6 +624,10 @@ sus valores se pasan a la tabla, salvo los rangos más amplios que esos límites
   confianza y, para casos temporales, ponerles duración.
 - CLI: `bin/magento magelion:aisentinel:allowlist [list|add|remove|sync]`.
 
+![Allowlist de AI Sentinel](../img/admin-allowlist.png)
+
+*Allowlist: direcciones y rangos que nunca se bloquean, publicados en el backend activo.*
+
 ## Reglas de ruta
 
 _AI Sentinel → Path Rules_ (activarlo en _Path Rules → Enabled_): bloquea peticiones por ruta de la URL **en el
@@ -635,6 +640,7 @@ de muchos proyectos).
 | Match | **Ruta exacta**, **Empieza por** (prefijo) o **Expresión regular** (PCRE; con Cloudflare, su sintaxis de Rust) |
 | Path or pattern | Se compara con la ruta, sin query string (`/.env`, `/wp-`, `\.(sql\|bak\|tar\.gz)$`) |
 | Except | Expresión regular opcional de rutas que la regla nunca bloquea (p. ej. `^/\.well-known/` para ficheros ocultos) |
+| Blocks | **Everyone except the allowlist** (todos menos la allowlist, por defecto) o **Everyone** (todos) |
 | Ignore case | Sí por defecto |
 | Active | Solo se publican las reglas activas |
 
@@ -645,14 +651,20 @@ de muchos proyectos).
   tiene la última. Al cambiar de backend, las reglas se quitan del anterior.
 - **Salvaguardas**: se rechazan las reglas que bloquearían la tienda (home, checkout, cliente, carrito, REST y
   GraphQL, estáticos y media, la ruta del admin) y las expresiones no válidas o que el backend no puede aplicar.
-- **Allowlist**: con _Allowlisted Addresses Skip Path Rules = Yes_ (por defecto) el ERP o la oficina siguen
-  pudiendo acceder a esas rutas; con _No_ se aplican a todos.
+- **Allowlist, por regla** (_Blocks_): **Everyone** (todos) para sondeos que nadie legítimo pide (`/.env`,
+  copias), incluidas las direcciones de la allowlist; **Everyone except the allowlist** (todos menos la allowlist)
+  para rutas que solo usan el ERP, las oficinas o la monitorización. Ejemplo: una integración de ERP que solo llama
+  a `/rest/V1/erp-orders` desde su dirección: añadir la dirección del ERP a la allowlist y una regla _Starts with_
+  `/rest/V1/erp-orders` para todos menos la allowlist; cualquier otro recibe un 403 en el borde. Los prefijos
+  genéricos de la API (`/rest/`, `/rest/V1/`) los rechazan las salvaguardas: hay que ser concreto. Se pueden
+  mezclar ambos tipos en el mismo conjunto.
 - Requiere _Bloqueo en un clic = Sí_ y un backend con soporte (los tres incluidos). Estado en `block:check` y en el
   doctor (_Allowlist and path rules_).
 - CLI:
     ```bash
     bin/magento magelion:aisentinel:path-rules list
-    bin/magento magelion:aisentinel:path-rules add /.env --name="Ficheros de entorno"
+    bin/magento magelion:aisentinel:path-rules add /.env --name="Ficheros de entorno" --everyone
+    bin/magento magelion:aisentinel:path-rules add /rest/V1/erp-orders --name="Solo ERP"
     bin/magento magelion:aisentinel:path-rules add '\.(sql|bak|tar\.gz|zip)$' --type=regex --name="Copias"
     bin/magento magelion:aisentinel:path-rules add /wp- --name="WordPress" --except='^/wp-json/mi-modulo'
     bin/magento magelion:aisentinel:path-rules test /wp-login.php
@@ -672,6 +684,14 @@ Reglas sugeridas para empezar (revisarlas antes contra las URLs reales de la tie
 
 La primera usa un lookahead (no vale en Cloudflare: usar _Empieza por_ `/.` con _Except_ `^/\.well-known/`). Revisar
 bien la última: algunas extensiones y pasarelas de pago llaman a otros ficheros PHP.
+
+![Reglas de ruta con allowlist por regla](../img/admin-path-rules.png)
+
+*Reglas de ruta: la columna _Blocks_ muestra el ámbito de cada regla y el panel cuenta ambos tipos.*
+
+![Ámbito Blocks en el formulario de la regla de ruta](../img/admin-path-rule-edit.png)
+
+*Formulario de la regla de ruta: _Blocks_ permite elegir _Everyone except the allowlist_ o _Everyone_.*
 
 ## Bloqueo automático
 

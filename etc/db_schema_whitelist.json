@@ -232,7 +232,8 @@
             "comment": true,
             "updated_by": true,
             "created_at": true,
-            "updated_at": true
+            "updated_at": true,
+            "allowlist_exempt": true
         },
         "index": {
             "MAGELION_AISENTINEL_PATH_RULE_IS_ACTIVE": true
